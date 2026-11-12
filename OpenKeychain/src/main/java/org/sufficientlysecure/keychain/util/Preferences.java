@@ -241,6 +241,14 @@ public class Preferences {
         return mSharedPreferences.getBoolean(Pref.USE_ARMOR, false);
     }
 
+    public boolean isNotificationPermissionRequested() {
+        return mSharedPreferences.getBoolean(Pref.NOTIFICATION_PERMISSION_REQUESTED, false);
+    }
+
+    public void setNotificationPermissionRequested() {
+        mSharedPreferences.edit().putBoolean(Pref.NOTIFICATION_PERMISSION_REQUESTED, true).commit();
+    }
+
     public void setEncryptFilenames(boolean encryptFilenames) {
         SharedPreferences.Editor editor = mSharedPreferences.edit();
         editor.putBoolean(Pref.ENCRYPT_FILENAMES, encryptFilenames);
