@@ -21,8 +21,6 @@ allprojects {
     repositories {
         google()
         mavenCentral()
-        // needed for some legacy libs that aren't available on mavenCentral
-        jcenter()
     }
 }
 
