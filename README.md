@@ -182,3 +182,107 @@ Copyright 2017 Schürmann & Breitmoser GbR
 Licensed under the [GPLv3](https://github.com/open-keychain/open-keychain/blob/HEAD/LICENSE).
 
 Google Play and the Google Play logo are trademarks of Google Inc.
+
+## Self-hosted F-Droid distribution (nananek fork)
+
+This repository is a community fork of
+[open-keychain/open-keychain](https://github.com/open-keychain/open-keychain).
+The upstream project is no longer actively developed (see the warning at the
+top of this README); this fork exists to keep building and distributing a
+maintained build from source.
+
+Self-hosted F-Droid repository (add this URL in the F-Droid client):
+
+- <https://nananek.github.io/open-keychain/repo>
+
+### Warning about upgrading from the official app
+
+This fork keeps the same application ID as the official app
+(`org.sufficientlysecure.keychain`), but it is signed with a different key.
+Android therefore cannot install it as an update over an official OpenKeychain
+installation. Uninstall the official app first (back up your keys and data
+before doing so). You may need to uninstall the fork before switching back to
+the official app as well.
+
+OpenKeychain is licensed under GPL-3.0. The corresponding source code for this
+fork is this repository:
+<https://github.com/nananek/open-keychain>.
+
+### How distribution works
+
+Publishing a GitHub Release triggers
+[`.github/workflows/fdroid-build.yml`](.github/workflows/fdroid-build.yml)
+(`release: types: [published]`). Release tags must start with `v` followed by
+a digit (for example `v6.0.4-nananek1`):
+
+1. The release job builds a signed release APK and attaches it to the GitHub
+   Release as `OpenKeychain.apk`.
+2. The fdroid job installs `fdroidserver==2.4.6`, generates the signed F-Droid
+   repository index from `fdroid/config.yml` and
+   `fdroid/metadata/org.sufficientlysecure.keychain.yml`, and includes the
+   release APK.
+3. The deploy job publishes the repository under `/repo/` on GitHub Pages.
+
+Pushes and pull requests to `main` run an unsigned release build for
+verification only. All GitHub Actions are pinned to commit SHAs.
+
+### Initial one-time setup
+
+1. Create the two keystores with `keytool` via Docker (one for signing the
+   release APK, one for signing the F-Droid repository index). Example aliases
+   are `openkeychain` and `fdroidrepo`:
+
+   ```bash
+   docker run --rm -it -v "$PWD:/work" -w /work eclipse-temurin:21-jdk \
+     keytool -genkeypair -v -keystore openkeychain.jks -alias openkeychain \
+     -keyalg RSA -keysize 4096 -validity 10000
+
+   docker run --rm -it -v "$PWD:/work" -w /work eclipse-temurin:21-jdk \
+     keytool -genkeypair -v -keystore fdroidrepo.jks -alias fdroidrepo \
+     -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   Base64-encode each keystore for storage in GitHub Secrets, for example:
+
+   ```bash
+   base64 -w0 openkeychain.jks
+   base64 -w0 fdroidrepo.jks
+   ```
+
+2. Add the following secrets to the `release` environment
+   (**Settings → Environments → release → Environment secrets**):
+
+   | Secret | Purpose |
+   | --- | --- |
+   | `SIGNING_KEYSTORE_BASE64` | Base64-encoded release APK keystore |
+   | `SIGNING_KEYSTORE_PASSWORD` | Password for the release APK keystore |
+   | `SIGNING_KEY_ALIAS` | Key alias in the release APK keystore (e.g. `openkeychain`) |
+   | `SIGNING_KEY_PASSWORD` | Key password for the release APK key |
+   | `FDROID_KEYSTORE_BASE64` | Base64-encoded F-Droid repository keystore |
+   | `FDROID_KEYSTORE_PASSWORD` | Password for the F-Droid repository keystore |
+   | `FDROID_KEY_ALIAS` | Key alias in the F-Droid keystore (e.g. `fdroidrepo`) |
+   | `FDROID_KEY_PASSWORD` | Key password for the F-Droid repository key |
+
+   The workflow restores the keystores into `$RUNNER_TEMP` with mode `600` and
+   removes the temporary copies when the step exits. Keep the original
+   keystores safe: losing the F-Droid repository key means F-Droid clients
+   cannot verify future updates.
+
+3. Configure GitHub Pages manually once: **Settings → Pages → Source** must be
+   **GitHub Actions** (not a branch). If a legacy `gh-pages` branch exists,
+   make sure it is not still serving an old site.
+
+4. For the upstream monitoring workflow
+   ([`.github/workflows/upstream-nvchecker.yml`](.github/workflows/upstream-nvchecker.yml)),
+   enable Issues under **Settings → Features → Issues**. The workflow runs
+   daily around 09:00 JST and on manual dispatch. It compares the upstream
+   `main` tip against `.github/upstream-known.json`; when it differs, it opens
+   an issue with a compare URL and handoff steps (skipping the creation if an
+   open issue with `open-keychain upstream update` already exists). If Issues
+   are disabled, the job fails with an explicit message.
+
+### Creating a release
+
+```bash
+gh release create v6.0.4-nananek1 --generate-notes
+```

@@ -1,0 +1,8 @@
+repo_url: https://nananek.github.io/open-keychain/repo
+repo_name: OpenKeychain (nananek)
+repo_description: Self-hosted F-Droid repository for nananek's OpenKeychain fork
+archive_older: 0
+keystore: keystore.jks
+keystorepass: __FDROID_KEYSTORE_PASSWORD__
+repo_keyalias: __FDROID_KEY_ALIAS__
+keypass: __FDROID_KEY_PASSWORD__
