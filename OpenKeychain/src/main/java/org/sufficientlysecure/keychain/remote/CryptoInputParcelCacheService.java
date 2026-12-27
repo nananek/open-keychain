@@ -29,11 +29,13 @@ import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
 
+import androidx.annotation.Nullable;
 import org.openintents.openpgp.util.OpenPgpApi;
 import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import timber.log.Timber;
 
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -51,6 +53,12 @@ public class CryptoInputParcelCacheService extends Service {
     public static final String EXTRA_UUID2 = "uuid2";
     public static final String EXTRA_MESSENGER = "messenger";
 
+    private static final String EXTRA_BINDING_PACKAGE = "binding_package";
+    private static final String EXTRA_BINDING_UID = "binding_uid";
+    private static final String EXTRA_BINDING_ACTION = "binding_action";
+    private static final String EXTRA_BINDING_KEY_IDS = "binding_key_ids";
+    private static final String EXTRA_BINDING_BACKUP_SECRET = "binding_backup_secret";
+
     private static final int MSG_GET_OKAY = 1;
     private static final int MSG_GET_NOT_FOUND = 2;
 
@@ -58,7 +66,7 @@ public class CryptoInputParcelCacheService extends Service {
 
     private static final UUID NULL_UUID = new UUID(0, 0);
 
-    private ConcurrentHashMap<UUID, CryptoInputParcel> mCache = new ConcurrentHashMap<>();
+    private ConcurrentHashMap<UUID, CachedEntry> mCache = new ConcurrentHashMap<>();
 
     public static class InputParcelNotFound extends Exception {
         public InputParcelNotFound() {
@@ -69,8 +77,83 @@ public class CryptoInputParcelCacheService extends Service {
         }
     }
 
+    public static class Binding {
+        private final String packageName;
+        private final int uid;
+        private final String action;
+        @Nullable
+        private final long[] keyIds;
+        private final boolean backupSecret;
+
+        public Binding(String packageName, int uid, String action,
+                @Nullable long[] keyIds, boolean backupSecret) {
+            this.packageName = packageName;
+            this.uid = uid;
+            this.action = action;
+            this.keyIds = keyIds == null ? null : keyIds.clone();
+            this.backupSecret = backupSecret;
+        }
+
+        private boolean matches(Binding other) {
+            if (uid != other.uid || backupSecret != other.backupSecret) {
+                return false;
+            }
+            if (packageName == null ? other.packageName != null : !packageName.equals(other.packageName)) {
+                return false;
+            }
+            if (action == null ? other.action != null : !action.equals(other.action)) {
+                return false;
+            }
+            return Arrays.equals(keyIds, other.keyIds);
+        }
+
+        private static boolean matches(@Nullable Binding first, @Nullable Binding second) {
+            if (first == null || second == null) {
+                return first == second;
+            }
+            return first.matches(second);
+        }
+
+        private void writeToIntent(Intent intent) {
+            intent.putExtra(EXTRA_BINDING_PACKAGE, packageName);
+            intent.putExtra(EXTRA_BINDING_UID, uid);
+            intent.putExtra(EXTRA_BINDING_ACTION, action);
+            intent.putExtra(EXTRA_BINDING_KEY_IDS, keyIds);
+            intent.putExtra(EXTRA_BINDING_BACKUP_SECRET, backupSecret);
+        }
+
+        @Nullable
+        private static Binding readFromIntent(Intent intent) {
+            if (!intent.hasExtra(EXTRA_BINDING_PACKAGE)) {
+                return null;
+            }
+            return new Binding(
+                    intent.getStringExtra(EXTRA_BINDING_PACKAGE),
+                    intent.getIntExtra(EXTRA_BINDING_UID, -1),
+                    intent.getStringExtra(EXTRA_BINDING_ACTION),
+                    intent.getLongArrayExtra(EXTRA_BINDING_KEY_IDS),
+                    intent.getBooleanExtra(EXTRA_BINDING_BACKUP_SECRET, false));
+        }
+    }
+
+    private static class CachedEntry {
+        final CryptoInputParcel inputParcel;
+        @Nullable
+        final Binding binding;
+
+        CachedEntry(CryptoInputParcel inputParcel, @Nullable Binding binding) {
+            this.inputParcel = inputParcel;
+            this.binding = binding;
+        }
+    }
+
     public static void addCryptoInputParcel(Context context, Intent data, CryptoInputParcel inputParcel) {
-        UUID mTicket = addCryptoInputParcel(context, inputParcel);
+        addCryptoInputParcel(context, data, inputParcel, null);
+    }
+
+    public static void addCryptoInputParcel(Context context, Intent data, CryptoInputParcel inputParcel,
+            @Nullable Binding binding) {
+        UUID mTicket = addCryptoInputParcel(context, inputParcel, binding);
 
         // prevent crashes with ClassNotFoundException when unmarshalling: org.openintents.openpgp.AutocryptPeerUpdate
         data.setExtrasClassLoader(CryptoInputParcelCacheService.class.getClassLoader());
@@ -82,21 +165,26 @@ public class CryptoInputParcelCacheService extends Service {
     }
 
     public static CryptoInputParcel getCryptoInputParcel(Context context, Intent data) {
-        if (!data.getExtras().containsKey(OpenPgpApi.EXTRA_CALL_UUID1)
-                || !data.getExtras().containsKey(OpenPgpApi.EXTRA_CALL_UUID2)) {
+        return getCryptoInputParcel(context, data, null);
+    }
+
+    public static CryptoInputParcel getCryptoInputParcel(Context context, Intent data, @Nullable Binding binding) {
+        if (!data.hasExtra(OpenPgpApi.EXTRA_CALL_UUID1)
+                || !data.hasExtra(OpenPgpApi.EXTRA_CALL_UUID2)) {
             return null;
         }
         long mostSig = data.getLongExtra(OpenPgpApi.EXTRA_CALL_UUID1, 0);
         long leastSig = data.getLongExtra(OpenPgpApi.EXTRA_CALL_UUID2, 0);
         UUID uuid = new UUID(mostSig, leastSig);
         try {
-            return getCryptoInputParcel(context, uuid);
+            return getCryptoInputParcel(context, uuid, binding);
         } catch (InputParcelNotFound inputParcelNotFound) {
             return null;
         }
     }
 
-    private static UUID addCryptoInputParcel(Context context, CryptoInputParcel inputParcel) {
+    private static UUID addCryptoInputParcel(Context context, CryptoInputParcel inputParcel,
+            @Nullable Binding binding) {
         UUID uuid = UUID.randomUUID();
 
         Intent intent = new Intent(context, CryptoInputParcelCacheService.class);
@@ -104,11 +192,15 @@ public class CryptoInputParcelCacheService extends Service {
         intent.putExtra(EXTRA_CRYPTO_INPUT_PARCEL, inputParcel);
         intent.putExtra(EXTRA_UUID1, uuid.getMostSignificantBits());
         intent.putExtra(EXTRA_UUID2, uuid.getLeastSignificantBits());
+        if (binding != null) {
+            binding.writeToIntent(intent);
+        }
         context.startService(intent);
         return uuid;
     }
 
-    private static CryptoInputParcel getCryptoInputParcel(Context context, UUID uuid) throws InputParcelNotFound {
+    private static CryptoInputParcel getCryptoInputParcel(Context context, UUID uuid,
+            @Nullable Binding binding) throws InputParcelNotFound {
         Intent intent = new Intent(context, CryptoInputParcelCacheService.class);
         intent.setAction(ACTION_GET);
 
@@ -136,6 +228,9 @@ public class CryptoInputParcelCacheService extends Service {
         intent.putExtra(EXTRA_UUID1, uuid.getMostSignificantBits());
         intent.putExtra(EXTRA_UUID2, uuid.getLeastSignificantBits());
         intent.putExtra(EXTRA_MESSENGER, messenger);
+        if (binding != null) {
+            binding.writeToIntent(intent);
+        }
         // send intent to this service
         context.startService(intent);
 
@@ -180,7 +275,7 @@ public class CryptoInputParcelCacheService extends Service {
                 long uuid2 = intent.getLongExtra(EXTRA_UUID2, 0);
                 UUID uuid = new UUID(uuid1, uuid2);
                 CryptoInputParcel inputParcel = intent.getParcelableExtra(EXTRA_CRYPTO_INPUT_PARCEL);
-                mCache.put(uuid, inputParcel);
+                mCache.put(uuid, new CachedEntry(inputParcel, Binding.readFromIntent(intent)));
 
                 break;
             }
@@ -191,16 +286,16 @@ public class CryptoInputParcelCacheService extends Service {
                 Messenger messenger = intent.getParcelableExtra(EXTRA_MESSENGER);
 
                 Message msg = Message.obtain();
-                // UUID.equals isn't well documented; we use compareTo instead.
-                if (NULL_UUID.compareTo(uuid) == 0) {
-                    msg.what = MSG_GET_NOT_FOUND;
-                } else {
-                    CryptoInputParcel inputParcel = mCache.get(uuid);
-                    mCache.remove(uuid);
+                CachedEntry entry = NULL_UUID.compareTo(uuid) == 0 ? null : mCache.remove(uuid);
+                Binding expectedBinding = Binding.readFromIntent(intent);
+                if (entry != null && entry.inputParcel != null
+                        && Binding.matches(entry.binding, expectedBinding)) {
                     msg.what = MSG_GET_OKAY;
                     Bundle bundle = new Bundle();
-                    bundle.putParcelable(EXTRA_CRYPTO_INPUT_PARCEL, inputParcel);
+                    bundle.putParcelable(EXTRA_CRYPTO_INPUT_PARCEL, entry.inputParcel);
                     msg.setData(bundle);
+                } else {
+                    msg.what = MSG_GET_NOT_FOUND;
                 }
 
                 try {

@@ -31,6 +31,7 @@ import java.util.List;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Message;
@@ -782,13 +783,28 @@ public class OpenPgpService extends Service {
     private Intent backupImpl(Intent data, OutputStream outputStream) {
         try {
             long[] masterKeyIds = data.getLongArrayExtra(OpenPgpApi.EXTRA_KEY_IDS);
+            if (masterKeyIds == null || masterKeyIds.length == 0) {
+                return createErrorResultIntent(OpenPgpError.GENERIC_ERROR, "No keys given for backup");
+            }
+            HashSet<Long> allowedKeyIds = getAllowedKeyIds();
+            for (long masterKeyId : masterKeyIds) {
+                if (!allowedKeyIds.contains(masterKeyId)) {
+                    return createErrorResultIntent(OpenPgpError.GENERIC_ERROR, "Key not allowed for this app");
+                }
+            }
+
             boolean backupSecret = data.getBooleanExtra(OpenPgpApi.EXTRA_BACKUP_SECRET, false);
             boolean enableAsciiArmorOutput = data.getBooleanExtra(OpenPgpApi.EXTRA_REQUEST_ASCII_ARMOR, true);
 
-            CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(this, data);
+            String callingPackage = mApiPermissionHelper.getCurrentCallingPackage();
+            int callingUid = Binder.getCallingUid();
+            CryptoInputParcelCacheService.Binding binding = new CryptoInputParcelCacheService.Binding(
+                    callingPackage, callingUid, OpenPgpApi.ACTION_BACKUP, masterKeyIds, backupSecret);
+            CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(this, data, binding);
             if (inputParcel == null) {
                 Intent result = new Intent();
-                result.putExtra(OpenPgpApi.RESULT_INTENT, mApiPendingIntentFactory.createBackupPendingIntent(data, masterKeyIds, backupSecret));
+                result.putExtra(OpenPgpApi.RESULT_INTENT, mApiPendingIntentFactory.createBackupPendingIntent(
+                        data, masterKeyIds, backupSecret, callingPackage, callingUid));
                 result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED);
                 return result;
             }

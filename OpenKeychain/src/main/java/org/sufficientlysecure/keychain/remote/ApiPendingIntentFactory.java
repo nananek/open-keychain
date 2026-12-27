@@ -164,10 +164,13 @@ public class ApiPendingIntentFactory {
         return createInternal(data, intent);
     }
 
-    PendingIntent createBackupPendingIntent(Intent data, long[] masterKeyIds, boolean backupSecret) {
+    PendingIntent createBackupPendingIntent(Intent data, long[] masterKeyIds, boolean backupSecret,
+            String callingPackage, int callingUid) {
         Intent intent = new Intent(mContext, RemoteBackupActivity.class);
         intent.putExtra(RemoteBackupActivity.EXTRA_MASTER_KEY_IDS, masterKeyIds);
         intent.putExtra(RemoteBackupActivity.EXTRA_SECRET, backupSecret);
+        intent.putExtra(RemoteBackupActivity.EXTRA_CALLER_PACKAGE, callingPackage);
+        intent.putExtra(RemoteBackupActivity.EXTRA_CALLER_UID, callingUid);
 
         return createInternal(data, intent);
     }

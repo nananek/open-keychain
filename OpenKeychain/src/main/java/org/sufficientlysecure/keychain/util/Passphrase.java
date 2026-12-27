@@ -23,7 +23,6 @@ import android.text.Editable;
 import android.widget.EditText;
 
 import org.bouncycastle.bcpg.S2K;
-import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.pgp.ParcelableS2K;
 
 import java.util.Arrays;
@@ -141,13 +140,7 @@ public class Passphrase implements Parcelable {
 
     @Override
     public String toString() {
-        if (Constants.DEBUG) {
-            return "Passphrase{" +
-                    "mPassphrase=" + Arrays.toString(mPassphrase) +
-                    '}';
-        } else {
-            return "Passphrase: hidden";
-        }
+        return "Passphrase: hidden";
     }
 
     /**

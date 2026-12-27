@@ -26,7 +26,11 @@ import timber.log.Timber;
 
 
 /**
- * BroadcastReceiver that receives Orbots status
+ * BroadcastReceiver that receives Orbots status.
+ *
+ * On Android 14+ the sender is verified to be the Orbot package. On older versions
+ * the broadcast can be forged by other apps and is therefore only advisory; callers
+ * must not treat it as a security boundary.
  */
 public class OrbotStatusReceiver extends BroadcastReceiver {
 
@@ -54,25 +58,53 @@ public class OrbotStatusReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (OrbotHelper.ACTION_STATUS.equals(intent.getAction())) {
-            String status = intent.getStringExtra(OrbotHelper.EXTRA_STATUS);
-            this.torRunning = (intent.getStringExtra(OrbotHelper.EXTRA_STATUS).equals(OrbotHelper.STATUS_ON));
+        if (!OrbotHelper.ACTION_STATUS.equals(intent.getAction())) {
+            return;
+        }
+        if (!OrbotHelper.isFromOrbot(context, this)) {
+            Timber.w("Ignoring Orbot status from untrusted sender");
+            return;
+        }
 
-            Timber.d("Receiver: Orbot status: " + status);
-            if (torRunning) {
-                Bundle extras = intent.getExtras();
+        String status = intent.getStringExtra(OrbotHelper.EXTRA_STATUS);
+        if (status == null) {
+            Timber.w("Ignoring Orbot status without status extra");
+            return;
+        }
 
+        Timber.d("Receiver: Orbot status: " + status);
+        if (OrbotHelper.STATUS_ON.equals(status)) {
+            this.torRunning = true;
+            Bundle extras = intent.getExtras();
+            if (extras != null) {
                 if (extras.containsKey(EXTRA_PROXY_PORT_HTTP)) {
-                    this.proxyPortHttp = extras.getInt(EXTRA_PROXY_PORT_HTTP, -1);
-                    Timber.i("Receiver: Orbot Http proxy at " + proxyPortHttp);
+                    int port = extras.getInt(EXTRA_PROXY_PORT_HTTP, -1);
+                    if (isValidPort(port)) {
+                        this.proxyPortHttp = port;
+                        Timber.i("Receiver: Orbot Http proxy at " + proxyPortHttp);
+                    }
                 }
 
                 if (extras.containsKey(EXTRA_PROXY_PORT_SOCKS)) {
-                    this.proxyPortSocks = extras.getInt(EXTRA_PROXY_PORT_SOCKS, -1);
-                    Timber.i("Receiver: Orbot Socks proxy at " + proxyPortSocks);
+                    int port = extras.getInt(EXTRA_PROXY_PORT_SOCKS, -1);
+                    if (isValidPort(port)) {
+                        this.proxyPortSocks = port;
+                        Timber.i("Receiver: Orbot Socks proxy at " + proxyPortSocks);
+                    }
                 }
             }
+        } else if (OrbotHelper.STATUS_OFF.equals(status)
+                || OrbotHelper.STATUS_STARTING.equals(status)
+                || OrbotHelper.STATUS_STOPPING.equals(status)
+                || OrbotHelper.STATUS_STARTS_DISABLED.equals(status)) {
+            this.torRunning = false;
+        } else {
+            Timber.w("Ignoring unknown Orbot status: " + status);
         }
+    }
+
+    private static boolean isValidPort(int port) {
+        return port > 0 && port <= 65535;
     }
 
     public boolean isTorRunning(Context context) {

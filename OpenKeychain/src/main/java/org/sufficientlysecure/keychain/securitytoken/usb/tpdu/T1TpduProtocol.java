@@ -97,10 +97,10 @@ public class T1TpduProtocol implements CcidTransportProtocol {
             sentLength += len;
 
             if (responseBlock instanceof SBlock) {
-                Timber.d("S-Block received " + responseBlock);
+                Timber.d("S-Block received len=%d", responseBlock.getLen() & 0xff);
                 // just ignore
             } else if (responseBlock instanceof RBlock) {
-                Timber.d("R-Block received " + responseBlock);
+                Timber.d("R-Block received len=%d", responseBlock.getLen() & 0xff);
                 if (((RBlock) responseBlock).getError() != RBlock.RError.NO_ERROR) {
                     throw new UsbTransportException("R-Block reports error " + ((RBlock) responseBlock).getError());
                 }
@@ -126,7 +126,7 @@ public class T1TpduProtocol implements CcidTransportProtocol {
             Block responseBlock = blockFactory.fromBytes(response.getData());
 
             if (!(responseBlock instanceof IBlock)) {
-                Timber.e("Invalid response block received " + responseBlock);
+                Timber.e("Invalid response block received len=%d", responseBlock.getLen() & 0xff);
                 throw new UsbTransportException("Response: invalid state - invalid block received");
             }
 

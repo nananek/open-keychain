@@ -1310,6 +1310,14 @@
     <!-- Other Linked Identity strings -->
     <string name="snack_btn_overwrite">"Overwrite"</string>
     <string name="backup_code_explanation">"The backup will be secured with a backup code. Write it down before you proceed!"</string>
+    <string name="backup_code_keys_included">"Keys included in this backup:"</string>
+    <string name="backup_code_key_line">"%1$s (%2$s): %3$s"</string>
+    <string name="backup_code_key_contains_secret">"secret key included"</string>
+    <string name="backup_code_key_public_only">"public key only"</string>
+    <string name="backup_code_unknown_key">"Unknown key"</string>
+    <string name="backup_code_all_keys_secret">"All keys (secret keys included)"</string>
+    <string name="backup_code_all_keys_public">"All keys (public keys only)"</string>
+    <string name="backup_code_secret_warning">"This backup contains secret keys. Anyone who obtains the backup code can use your private keys."</string>
     <string name="btn_backup_share">"Share backup"</string>
     <string name="btn_backup_save">"Save backup"</string>
     <string name="btn_backup_export">"Export backup"</string>

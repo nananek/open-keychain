@@ -22,6 +22,7 @@ import android.os.Bundle;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
+import org.openintents.openpgp.util.OpenPgpApi;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.remote.CryptoInputParcelCacheService;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
@@ -31,8 +32,14 @@ import org.sufficientlysecure.keychain.ui.BackupCodeFragment;
 public class RemoteBackupActivity extends BackupActivity {
 
     public static final String EXTRA_DATA = "data";
+    public static final String EXTRA_CALLER_PACKAGE = "caller_package";
+    public static final String EXTRA_CALLER_UID = "caller_uid";
 
     private Intent mPendingIntentData;
+    private long[] mMasterKeyIds;
+    private boolean mExportSecret;
+    private String mCallerPackage;
+    private int mCallerUid;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,14 +48,16 @@ public class RemoteBackupActivity extends BackupActivity {
         // noinspection ConstantConditions, we know this activity has an action bar
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
 
-        if (savedInstanceState == null) {
-            Intent intent = getIntent();
-            boolean exportSecret = intent.getBooleanExtra(EXTRA_SECRET, false);
-            long[] masterKeyIds = intent.getLongArrayExtra(EXTRA_MASTER_KEY_IDS);
-            mPendingIntentData = getIntent().getParcelableExtra(EXTRA_DATA);
+        Intent intent = getIntent();
+        mExportSecret = intent.getBooleanExtra(EXTRA_SECRET, false);
+        mMasterKeyIds = intent.getLongArrayExtra(EXTRA_MASTER_KEY_IDS);
+        mPendingIntentData = intent.getParcelableExtra(EXTRA_DATA);
+        mCallerPackage = intent.getStringExtra(EXTRA_CALLER_PACKAGE);
+        mCallerUid = intent.getIntExtra(EXTRA_CALLER_UID, -1);
 
+        if (savedInstanceState == null) {
             // NOTE: return backup!
-            Fragment frag = BackupCodeFragment.newInstance(masterKeyIds, exportSecret, false);
+            Fragment frag = BackupCodeFragment.newInstance(mMasterKeyIds, mExportSecret, false);
 
             FragmentManager fragMan = getSupportFragmentManager();
             fragMan.beginTransaction()
@@ -61,10 +70,18 @@ public class RemoteBackupActivity extends BackupActivity {
 
     @Override
     public void handleBackupOperation(CryptoInputParcel inputParcel) {
+        if (mPendingIntentData == null || mCallerPackage == null) {
+            setResult(RESULT_CANCELED);
+            finish();
+            return;
+        }
+
         // instead of handling the operation here directly,
         // cache inputParcel containing the backup code and return to client
         // Next time, the actual operation is directly executed.
-        CryptoInputParcelCacheService.addCryptoInputParcel(this, mPendingIntentData, inputParcel);
+        CryptoInputParcelCacheService.Binding binding = new CryptoInputParcelCacheService.Binding(
+                mCallerPackage, mCallerUid, OpenPgpApi.ACTION_BACKUP, mMasterKeyIds, mExportSecret);
+        CryptoInputParcelCacheService.addCryptoInputParcel(this, mPendingIntentData, inputParcel, binding);
         setResult(RESULT_OK, mPendingIntentData);
         finish();
     }
