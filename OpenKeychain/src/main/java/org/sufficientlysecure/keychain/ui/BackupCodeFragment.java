@@ -24,6 +24,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -39,11 +40,14 @@ import android.widget.TextView;
 
 import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.R;
+import org.sufficientlysecure.keychain.daos.KeyRepository;
+import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.operations.results.ExportResult;
 import org.sufficientlysecure.keychain.provider.TemporaryFileProvider;
 import org.sufficientlysecure.keychain.service.BackupKeyringParcel;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.ui.base.CryptoOperationFragment;
+import org.sufficientlysecure.keychain.ui.util.KeyFormattingUtils;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 import org.sufficientlysecure.keychain.ui.util.Notify.Style;
 import org.sufficientlysecure.keychain.util.FileHelper;
@@ -96,6 +100,9 @@ public class BackupCodeFragment extends CryptoOperationFragment<BackupKeyringPar
         mExportSecret = args.getBoolean(ARG_EXPORT_SECRET);
         mExecuteBackupOperation = args.getBoolean(ARG_EXECUTE_BACKUP_OPERATION, true);
 
+        TextView backupKeysSummary = view.findViewById(R.id.backup_keys_summary);
+        backupKeysSummary.setText(buildBackupSummary(requireContext()));
+
         {
             TextView[] codeDisplayText = getTransferCodeTextViews(view, R.id.transfer_code_display);
 
@@ -141,6 +148,34 @@ public class BackupCodeFragment extends CryptoOperationFragment<BackupKeyringPar
 
         view.findViewById(R.id.button_faq).setOnClickListener(v -> showFaq());
         return view;
+    }
+
+    private CharSequence buildBackupSummary(Context context) {
+        StringBuilder summary = new StringBuilder();
+        if (mMasterKeyIds == null || mMasterKeyIds.length == 0) {
+            summary.append(context.getString(mExportSecret
+                    ? R.string.backup_code_all_keys_secret
+                    : R.string.backup_code_all_keys_public));
+        } else {
+            KeyRepository keyRepository = KeyRepository.create(context);
+            summary.append(context.getString(R.string.backup_code_keys_included));
+            for (long masterKeyId : mMasterKeyIds) {
+                UnifiedKeyInfo keyInfo = keyRepository.getUnifiedKeyInfo(masterKeyId);
+                String keyName = keyInfo != null
+                        ? keyInfo.user_id()
+                        : context.getString(R.string.backup_code_unknown_key);
+                boolean includeSecret = mExportSecret && keyInfo != null && keyInfo.has_any_secret();
+                String keyType = context.getString(includeSecret
+                        ? R.string.backup_code_key_contains_secret
+                        : R.string.backup_code_key_public_only);
+                summary.append('\n').append(context.getString(R.string.backup_code_key_line,
+                        keyName, KeyFormattingUtils.beautifyKeyIdWithPrefix(masterKeyId), keyType));
+            }
+        }
+        if (mExportSecret) {
+            summary.append("\n\n").append(context.getString(R.string.backup_code_secret_warning));
+        }
+        return summary;
     }
 
     @NonNull

@@ -188,7 +188,9 @@ public class PgpSignEncryptOperation extends BaseOperation<PgpSignEncryptInputPa
             compressionAlgorithm = PgpSecurityConstants.DEFAULT_COMPRESSION_ALGORITHM;
         }
 
-        Timber.d(data.toString());
+        Timber.d("PgpSignEncryptOperation: signing=%s, symmetricEncryption=%s, asciiArmor=%s, cleartext=%s, detached=%s",
+                enableSignature, data.getSymmetricPassphrase() != null, data.isEnableAsciiArmorOutput(),
+                data.isCleartextSignature(), data.isDetachedSignature());
 
         ArmoredOutputStream armorOut = null;
         OutputStream out;

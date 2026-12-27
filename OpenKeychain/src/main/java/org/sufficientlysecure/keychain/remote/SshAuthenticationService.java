@@ -373,6 +373,9 @@ public class SshAuthenticationService extends Service {
 
     private String getDescription(long masterKeyId) throws NotFoundException {
         UnifiedKeyInfo unifiedKeyInfo = mKeyRepository.getUnifiedKeyInfo(masterKeyId);
+        if (unifiedKeyInfo == null) {
+            throw new NotFoundException("Key not found");
+        }
 
         String description = "";
         long authSubKeyId = mKeyRepository.getEffectiveAuthenticationKeyId(masterKeyId);

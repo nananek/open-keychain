@@ -165,6 +165,29 @@ public class OrbotHelper {
         return OrbotStatusReceiver.getInstance().isTorRunning(context);
     }
 
+    static boolean isFromOrbot(Context context, BroadcastReceiver receiver) {
+        if (VERSION.SDK_INT >= VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (ORBOT_PACKAGE_NAME.equals(receiver.getSentFromPackage())) {
+                return true;
+            }
+            int sentFromUid = receiver.getSentFromUid();
+            if (sentFromUid >= 0) {
+                String[] packages = context.getPackageManager().getPackagesForUid(sentFromUid);
+                if (packages != null) {
+                    for (String packageName : packages) {
+                        if (ORBOT_PACKAGE_NAME.equals(packageName)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        // Sender identity is unavailable before Android 14. On these versions the
+        // status broadcast is advisory and must not be treated as a security boundary.
+        return true;
+    }
+
     public static boolean isOrbotInstalled(Context context) {
         return isAppInstalled(context, ORBOT_PACKAGE_NAME);
     }
@@ -426,7 +449,11 @@ public class OrbotHelper {
             final BroadcastReceiver receiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    switch (intent.getStringExtra(OrbotHelper.EXTRA_STATUS)) {
+                    String status = intent.getStringExtra(OrbotHelper.EXTRA_STATUS);
+                    if (status == null || !OrbotHelper.isFromOrbot(context, this)) {
+                        return;
+                    }
+                    switch (status) {
                         case OrbotHelper.STATUS_ON:
                             context.unregisterReceiver(this);
                             // generally Orbot starts working a little after this status is received
@@ -449,10 +476,11 @@ public class OrbotHelper {
                             break;
 
                     }
-                    Timber.d("Orbot silent start broadcast: " +
-                            intent.getStringExtra(EXTRA_STATUS));
+                    Timber.d("Orbot silent start broadcast: " + status);
                 }
             };
+            // Orbot runs in a separate app, so RECEIVER_NOT_EXPORTED would prevent
+            // receiving its status broadcasts. Validate the sender where supported.
             if (VERSION.SDK_INT >= VERSION_CODES.TIRAMISU) {
                 context.registerReceiver(receiver, new IntentFilter(OrbotHelper.ACTION_STATUS), Context.RECEIVER_EXPORTED);
             } else {

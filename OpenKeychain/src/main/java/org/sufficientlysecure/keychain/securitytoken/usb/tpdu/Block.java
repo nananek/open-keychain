@@ -18,7 +18,6 @@
 package org.sufficientlysecure.keychain.securitytoken.usb.tpdu;
 
 import org.bouncycastle.util.Arrays;
-import org.bouncycastle.util.encoders.Hex;
 import org.sufficientlysecure.keychain.securitytoken.usb.UsbTransportException;
 
 class Block {
@@ -114,7 +113,7 @@ class Block {
 
     @Override
     public String toString() {
-        return Hex.toHexString(blockData);
+        return getClass().getSimpleName() + "{len=" + (getLen() & 0xff) + "}";
     }
 
 }
