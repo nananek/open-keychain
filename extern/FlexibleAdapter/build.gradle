@@ -1,0 +1,24 @@
+apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion rootProject.ext.compileSdkVersion
+
+    namespace 'eu.davidea.flexibleadapter'
+
+    defaultConfig {
+        minSdkVersion 15
+        versionCode 510
+        versionName "5.1.0"
+        buildConfigField "String", "VERSION_NAME", "\"5.1.0\""
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'androidx.annotation:annotation:1.7.1'
+    implementation 'androidx.core:core:1.9.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+}

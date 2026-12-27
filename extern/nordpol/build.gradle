@@ -1,0 +1,15 @@
+apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion rootProject.ext.compileSdkVersion
+
+    namespace 'nordpol.android'
+
+    defaultConfig {
+        minSdkVersion 15
+    }
+
+    lint {
+        abortOnError false
+    }
+}
