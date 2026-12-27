@@ -1,0 +1,22 @@
+Categories:
+  - Security
+License: GPL-3.0-only
+AuthorName: OpenKeychain contributors
+WebSite: https://www.openkeychain.org
+SourceCode: https://github.com/nananek/open-keychain
+IssueTracker: https://github.com/nananek/open-keychain/issues
+Name: OpenKeychain
+Summary: OpenPGP implementation for Android
+Description: |
+  OpenKeychain is an OpenPGP implementation for Android that helps you manage
+  your PGP keys and encrypt, decrypt, sign, and verify messages and files.
+
+  This is a community fork of the original OpenKeychain project, which is no
+  longer actively developed upstream, built and distributed for testing and
+  continued use by nananek.
+RepoType: git
+Repo: https://github.com/nananek/open-keychain
+AutoUpdateMode: None
+UpdateCheckMode: None
+CurrentVersion: 6.0.4-nananek1
+CurrentVersionCode: 60401

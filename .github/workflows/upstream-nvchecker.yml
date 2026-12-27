@@ -1,0 +1,126 @@
+# Monitor the upstream open-keychain repository and open an issue when its
+# main branch moves away from the commit recorded in .github/upstream-known.json.
+# Requires GitHub Issues to be enabled (Settings -> Features -> Issues);
+# otherwise the job fails with an explicit message before creating an issue.
+name: upstream-nvchecker
+
+on:
+  schedule:
+    # Daily 00:00 UTC = 09:00 JST
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install nvchecker
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check 'nvchecker==2.22'
+      - name: Check upstream commits
+        run: |
+          set -euo pipefail
+          nvchecker -c .github/nvchecker.toml
+      - name: Compare with known commits
+        id: compare
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          known = json.loads(Path(".github/upstream-known.json").read_text())
+          data = json.loads(Path(".github/nvchecker-newver.json").read_text())
+          changes = []
+          for name, current in known.items():
+              if name not in data:
+                  raise SystemExit(f"nvchecker result missing {name}")
+              entry = data[name]
+              if isinstance(entry, dict):
+                  latest = entry["version"]
+              else:
+                  latest = entry
+              latest = str(latest).strip()
+              current = str(current).strip()
+              if not re.fullmatch(r"[0-9a-f]{40}", latest):
+                  raise SystemExit(f"unexpected commit for {name}: {latest!r}")
+              if not re.fullmatch(r"[0-9a-f]{40}", current):
+                  raise SystemExit(f"invalid known commit for {name}: {current!r}")
+              if latest != current:
+                  changes.append({"name": name, "current": current, "latest": latest})
+          Path(".github/upstream-changes.json").write_text(
+              json.dumps(changes, indent=2) + "\n", encoding="utf-8"
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"changed={'true' if changes else 'false'}\n")
+          for c in changes:
+              print(f"{c['name']}: {c['current']} -> {c['latest']}")
+          PY
+      - name: Create upstream update issues
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          enabled="$(gh api "repos/$repo" --jq .has_issues)"
+          if [[ "$enabled" != "true" ]]; then
+            echo "::error::This repository has Issues disabled. Enable Settings -> Features -> Issues before running upstream monitoring."
+            exit 1
+          fi
+          while IFS=$'\t' read -r name current latest; do
+            case "$name" in
+              open-keychain)
+                upstream_repo="https://github.com/open-keychain/open-keychain"
+                ;;
+              *)
+                echo "::error::unknown upstream entry: $name"
+                exit 1
+                ;;
+            esac
+            existing="$(gh issue list --repo "$repo" --state open --search "\"$name upstream update\" in:title" --json number --jq length)"
+            if [[ "$existing" != "0" ]]; then
+              echo "Open upstream update issue already exists for $name ($existing found); skipping."
+              continue
+            fi
+            compare="$upstream_repo/compare/${current}...${latest}"
+            title="upstream update: $name ${current:0:12} -> ${latest:0:12}"
+            body="$(cat <<EOF
+          The upstream \`$name\` main branch has moved.
+
+          - current: \`${current}\`
+          - latest: \`${latest}\`
+          - compare: $compare
+
+          ## Handoff / merge steps
+          1. Review the compare link and inspect upstream changes.
+          2. Merge or rebase upstream \`main\` into this fork's \`main\` (or cherry-pick the relevant commits).
+          3. Resolve conflicts if any, and update fork-specific changes (versionName/versionCode in \`OpenKeychain/build.gradle\`, fdroid metadata, workflows) if needed.
+          4. Run the CI build and prepare a new fork release.
+          5. Update \`.github/upstream-known.json\` entry \`${name}\` to \`${latest}\`.
+
+          ## After updating
+          Commit the updated \`.github/upstream-known.json\` so this check does not reopen an issue for the same commit.
+          EOF
+          )"
+            gh issue create --repo "$repo" --title "$title" --body "$body"
+          done < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for c in json.loads(Path(".github/upstream-changes.json").read_text()):
+              print(f"{c['name']}\t{c['current']}\t{c['latest']}")
+          PY
+          )
