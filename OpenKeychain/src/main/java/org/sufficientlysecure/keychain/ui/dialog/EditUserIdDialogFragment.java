@@ -20,17 +20,12 @@ package org.sufficientlysecure.keychain.ui.dialog;
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
-import androidx.fragment.app.DialogFragment;
 
 import org.sufficientlysecure.keychain.R;
-import timber.log.Timber;
 
 
-public class EditUserIdDialogFragment extends DialogFragment {
-    private static final String ARG_MESSENGER = "messenger";
+public class EditUserIdDialogFragment extends BaseMessengerDialogFragment {
 
     private static final String ARG_IS_REVOKED = "is_revoked";
     private static final String ARG_IS_REVOKED_PENDING = "is_revoked_pending";
@@ -38,7 +33,6 @@ public class EditUserIdDialogFragment extends DialogFragment {
     public static final int MESSAGE_CHANGE_PRIMARY_USER_ID = 1;
     public static final int MESSAGE_REVOKE = 2;
 
-    private Messenger mMessenger;
 
     /**
      * Creates new instance of this dialog fragment
@@ -61,7 +55,6 @@ public class EditUserIdDialogFragment extends DialogFragment {
      */
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        mMessenger = getArguments().getParcelable(ARG_MESSENGER);
         boolean isRevoked = getArguments().getBoolean(ARG_IS_REVOKED);
         boolean isRevokedPending = getArguments().getBoolean(ARG_IS_REVOKED_PENDING);
 
@@ -76,7 +69,7 @@ public class EditUserIdDialogFragment extends DialogFragment {
                 public void onClick(DialogInterface dialog, int which) {
                     switch (which) {
                         case 0:
-                            sendMessageToHandler(MESSAGE_REVOKE, null);
+                            sendMessageToHandler(MESSAGE_REVOKE);
                             break;
                         default:
                             break;
@@ -93,10 +86,10 @@ public class EditUserIdDialogFragment extends DialogFragment {
                 public void onClick(DialogInterface dialog, int which) {
                     switch (which) {
                         case 0:
-                            sendMessageToHandler(MESSAGE_CHANGE_PRIMARY_USER_ID, null);
+                            sendMessageToHandler(MESSAGE_CHANGE_PRIMARY_USER_ID);
                             break;
                         case 1:
-                            sendMessageToHandler(MESSAGE_REVOKE, null);
+                            sendMessageToHandler(MESSAGE_REVOKE);
                             break;
                         default:
                             break;
@@ -115,24 +108,4 @@ public class EditUserIdDialogFragment extends DialogFragment {
         return builder.show();
     }
 
-    /**
-     * Send message back to handler which is initialized in a activity
-     *
-     * @param what Message integer you want to send
-     */
-    private void sendMessageToHandler(Integer what, Bundle data) {
-        Message msg = Message.obtain();
-        msg.what = what;
-        if (data != null) {
-            msg.setData(data);
-        }
-
-        try {
-            mMessenger.send(msg);
-        } catch (RemoteException e) {
-            Timber.w(e, "Exception sending message, Is handler present?");
-        } catch (NullPointerException e) {
-            Timber.w(e, "Messenger is null!");
-        }
-    }
 }

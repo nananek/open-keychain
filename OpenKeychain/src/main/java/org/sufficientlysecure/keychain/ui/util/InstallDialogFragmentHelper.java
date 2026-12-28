@@ -22,15 +22,12 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
 import androidx.appcompat.app.AlertDialog;
 import android.view.ContextThemeWrapper;
 
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.dialog.CustomAlertDialogBuilder;
-import timber.log.Timber;
 
 
 public class InstallDialogFragmentHelper {
@@ -74,15 +71,7 @@ public class InstallDialogFragmentHelper {
                 new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        Message msg = Message.obtain();
-                        msg.what = messengerDialogDimissed;
-                        try {
-                            messenger.send(msg);
-                        } catch (RemoteException e) {
-                            Timber.w(e, "Exception sending message, Is handler present?");
-                        } catch (NullPointerException e) {
-                            Timber.w(e, "Messenger is null!");
-                        }
+                        MessengerHelper.sendMessage(messenger, messengerDialogDimissed);
                     }
                 });
 
@@ -94,15 +83,7 @@ public class InstallDialogFragmentHelper {
                         Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                         activity.startActivity(intent);
 
-                        Message msg = Message.obtain();
-                        msg.what = messengerDialogDimissed;
-                        try {
-                            messenger.send(msg);
-                        } catch (RemoteException e) {
-                            Timber.w(e, "Exception sending message, Is handler present?");
-                        } catch (NullPointerException e) {
-                            Timber.w(e, "Messenger is null!");
-                        }
+                        MessengerHelper.sendMessage(messenger, messengerDialogDimissed);
                     }
                 }
         );
@@ -112,15 +93,7 @@ public class InstallDialogFragmentHelper {
                     new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
-                            Message msg = Message.obtain();
-                            msg.what = messengerMiddleButtonClicked;
-                            try {
-                                messenger.send(msg);
-                            } catch (RemoteException e) {
-                                Timber.w(e, "Exception sending message, Is handler present?");
-                            } catch (NullPointerException e) {
-                                Timber.w(e, "Messenger is null!");
-                            }
+                            MessengerHelper.sendMessage(messenger, messengerMiddleButtonClicked);
                         }
                     }
             );

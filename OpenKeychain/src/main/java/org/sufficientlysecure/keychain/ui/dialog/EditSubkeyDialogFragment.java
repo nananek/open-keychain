@@ -20,17 +20,12 @@ package org.sufficientlysecure.keychain.ui.dialog;
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
-import androidx.fragment.app.DialogFragment;
 
 import org.sufficientlysecure.keychain.R;
-import timber.log.Timber;
 
 
-public class EditSubkeyDialogFragment extends DialogFragment {
-    private static final String ARG_MESSENGER = "messenger";
+public class EditSubkeyDialogFragment extends BaseMessengerDialogFragment {
 
     public static final int MESSAGE_CHANGE_EXPIRY = 1;
     public static final int MESSAGE_REVOKE = 2;
@@ -39,7 +34,6 @@ public class EditSubkeyDialogFragment extends DialogFragment {
     public static final int SUBKEY_MENU_REVOKE_SUBKEY = 1;
     public static final int SUBKEY_MENU_STRIP_SUBKEY = 2;
 
-    private Messenger mMessenger;
 
     /**
      * Creates new instance of this dialog fragment
@@ -59,8 +53,6 @@ public class EditSubkeyDialogFragment extends DialogFragment {
      */
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        mMessenger = getArguments().getParcelable(ARG_MESSENGER);
-
         CustomAlertDialogBuilder builder = new CustomAlertDialogBuilder(getActivity());
         CharSequence[] array = getResources().getStringArray(R.array.edit_key_edit_subkey);
 
@@ -71,10 +63,10 @@ public class EditSubkeyDialogFragment extends DialogFragment {
             public void onClick(DialogInterface dialog, int which) {
                 switch (which) {
                     case SUBKEY_MENU_CHANGE_EXPIRY:
-                        sendMessageToHandler(MESSAGE_CHANGE_EXPIRY, null);
+                        sendMessageToHandler(MESSAGE_CHANGE_EXPIRY);
                         break;
                     case SUBKEY_MENU_REVOKE_SUBKEY:
-                        sendMessageToHandler(MESSAGE_REVOKE, null);
+                        sendMessageToHandler(MESSAGE_REVOKE);
                         break;
                     case SUBKEY_MENU_STRIP_SUBKEY:
                         showAlertDialog();
@@ -101,7 +93,7 @@ public class EditSubkeyDialogFragment extends DialogFragment {
         stripAlertDialog.setPositiveButton(R.string.strip, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialogInterface, int i) {
-                sendMessageToHandler(MESSAGE_STRIP, null);
+                sendMessageToHandler(MESSAGE_STRIP);
             }
         });
         stripAlertDialog.setNegativeButton(R.string.btn_do_not_save, new DialogInterface.OnClickListener() {
@@ -113,24 +105,4 @@ public class EditSubkeyDialogFragment extends DialogFragment {
         stripAlertDialog.show();
     }
 
-    /**
-     * Send message back to handler which is initialized in a activity
-     *
-     * @param what Message integer you want to send
-     */
-    private void sendMessageToHandler(Integer what, Bundle data) {
-        Message msg = Message.obtain();
-        msg.what = what;
-        if (data != null) {
-            msg.setData(data);
-        }
-
-        try {
-            mMessenger.send(msg);
-        } catch (RemoteException e) {
-            Timber.w(e, "Exception sending message, Is handler present?");
-        } catch (NullPointerException e) {
-            Timber.w(e, "Messenger is null!");
-        }
-    }
 }

@@ -65,6 +65,7 @@ import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel.RequiredInputType;
 import org.sufficientlysecure.keychain.ui.dialog.CustomAlertDialogBuilder;
+import org.sufficientlysecure.keychain.ui.util.KeyboardHelper;
 import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
 import org.sufficientlysecure.keychain.ui.widget.CacheTTLSpinner;
 import org.sufficientlysecure.keychain.ui.widget.PrefixedEditText;
@@ -308,7 +309,7 @@ public class PassphraseDialogActivity extends FragmentActivity {
             mPassphraseText.setText(message);
             mPassphraseEditText.setHint(hint);
 
-            openKeyboard(mPassphraseEditText);
+            KeyboardHelper.openKeyboardOnFocus(this, mPassphraseEditText);
 
             mPassphraseEditText.setImeActionLabel(getString(android.R.string.ok), EditorInfo.IME_ACTION_DONE);
             mPassphraseEditText.setOnEditorActionListener(this);
@@ -367,34 +368,6 @@ public class PassphraseDialogActivity extends FragmentActivity {
             mPassphraseEditText.setTransformationMethod(PasswordTransformationMethod.getInstance());
             keyboard.setImageResource(R.drawable.ic_numeric_black_24dp);
             keyboard.setContentDescription(getString(R.string.passphrase_keyboard_hint_numeric));
-        }
-
-        /**
-         * Hack to open keyboard.
-         * This is the only method that I found to work across all Android versions
-         * http://turbomanage.wordpress.com/2012/05/02/show-soft-keyboard-automatically-when-edittext-receives-focus/
-         * Notes:
-         * * onCreateView can't be used because we want to add buttons to the dialog
-         * * opening in onActivityCreated does not work on Android 4.4
-         */
-        private void openKeyboard(final TextView textView) {
-            textView.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-                @Override
-                public void onFocusChange(View v, boolean hasFocus) {
-                    textView.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (getActivity() == null || textView == null) {
-                                return;
-                            }
-                            InputMethodManager imm = (InputMethodManager) getActivity()
-                                    .getSystemService(Context.INPUT_METHOD_SERVICE);
-                            imm.showSoftInput(textView, InputMethodManager.SHOW_IMPLICIT);
-                        }
-                    });
-                }
-            });
-            textView.requestFocus();
         }
 
         private static void setupEditTextFocusNext(EditText[] backupCodes, boolean hasPrefix) {

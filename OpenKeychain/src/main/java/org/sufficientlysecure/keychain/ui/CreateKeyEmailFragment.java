@@ -30,7 +30,6 @@ import android.os.Messenger;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -45,6 +44,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.CreateKeyActivity.FragAction;
 import org.sufficientlysecure.keychain.ui.dialog.AddEmailDialogFragment;
+import org.sufficientlysecure.keychain.ui.util.KeyboardHelper;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 
 public class CreateKeyEmailFragment extends Fragment {
@@ -196,7 +196,7 @@ public class CreateKeyEmailFragment extends Fragment {
             CreateKeyActivity createKeyActivity = ((CreateKeyActivity) getActivity());
 
             if (createKeyActivity.mCreateSecurityToken) {
-                hideKeyboard();
+                KeyboardHelper.hideKeyboard(this);
 
                 CreateSecurityTokenPinFragment frag = CreateSecurityTokenPinFragment.newInstance();
                 mCreateKeyActivity.loadFragment(frag, FragAction.TO_RIGHT);
@@ -205,21 +205,6 @@ public class CreateKeyEmailFragment extends Fragment {
                 mCreateKeyActivity.loadFragment(frag, FragAction.TO_RIGHT);
             }
         }
-    }
-
-    private void hideKeyboard() {
-        if (getActivity() == null) {
-            return;
-        }
-        InputMethodManager inputManager = (InputMethodManager) getActivity()
-                .getSystemService(Context.INPUT_METHOD_SERVICE);
-
-        // check if no view has focus
-        View v = getActivity().getCurrentFocus();
-        if (v == null)
-            return;
-
-        inputManager.hideSoftInputFromWindow(v.getWindowToken(), 0);
     }
 
     private ArrayList<String> getAdditionalEmails() {

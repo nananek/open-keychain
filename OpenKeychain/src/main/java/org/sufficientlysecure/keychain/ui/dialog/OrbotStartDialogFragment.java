@@ -22,11 +22,8 @@ import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
 import androidx.annotation.NonNull;
-import androidx.fragment.app.DialogFragment;
 import androidx.appcompat.app.AlertDialog;
 import android.view.ContextThemeWrapper;
 import android.view.View;
@@ -35,14 +32,12 @@ import android.widget.Button;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
 import org.sufficientlysecure.keychain.network.orbot.OrbotHelper;
-import timber.log.Timber;
 
 
 /**
  * displays a dialog asking the user to enable Tor
  */
-public class OrbotStartDialogFragment extends DialogFragment {
-    private static final String ARG_MESSENGER = "messenger";
+public class OrbotStartDialogFragment extends BaseMessengerDialogFragment {
     private static final String ARG_TITLE = "title";
     private static final String ARG_MESSAGE = "message";
     private static final String ARG_MIDDLE_BUTTON = "middleButton";
@@ -70,7 +65,6 @@ public class OrbotStartDialogFragment extends DialogFragment {
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
 
-        final Messenger messenger = getArguments().getParcelable(ARG_MESSENGER);
         int title = getArguments().getInt(ARG_TITLE);
         final int message = getArguments().getInt(ARG_MESSAGE);
         int middleButton = getArguments().getInt(ARG_MIDDLE_BUTTON);
@@ -84,31 +78,14 @@ public class OrbotStartDialogFragment extends DialogFragment {
         builder.setNegativeButton(R.string.orbot_start_dialog_cancel, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
-                Message msg = Message.obtain();
-                msg.what = MESSAGE_DIALOG_CANCELLED;
-                try {
-                    messenger.send(msg);
-                } catch (RemoteException e) {
-                    Timber.w(e, "Exception sending message, Is handler present?");
-                } catch (NullPointerException e) {
-                    Timber.w(e, "Messenger is null!");
-                }
-
+                sendMessageToHandler(MESSAGE_DIALOG_CANCELLED);
             }
         });
 
         builder.setNeutralButton(middleButton, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
-                Message msg = new Message();
-                msg.what = MESSAGE_MIDDLE_BUTTON;
-                try {
-                    messenger.send(msg);
-                } catch (RemoteException e) {
-                    Timber.w(e, "Exception sending message, Is handler present?");
-                } catch (NullPointerException e) {
-                    Timber.w(e, "Messenger is null!");
-                }
+                sendMessageToHandler(MESSAGE_MIDDLE_BUTTON);
             }
         });
 
@@ -146,17 +123,7 @@ public class OrbotStartDialogFragment extends DialogFragment {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == ORBOT_REQUEST_CODE) {
             // assume Orbot was started
-            final Messenger messenger = getArguments().getParcelable(ARG_MESSENGER);
-
-            Message msg = Message.obtain();
-            msg.what = MESSAGE_ORBOT_STARTED;
-            try {
-                messenger.send(msg);
-            } catch (RemoteException e) {
-                Timber.w(e, "Exception sending message, Is handler present?");
-            } catch (NullPointerException e) {
-                Timber.w(e, "Messenger is null!");
-            }
+            sendMessageToHandler(MESSAGE_ORBOT_STARTED);
             dismiss();
         }
     }
