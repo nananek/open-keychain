@@ -65,7 +65,11 @@ public class CanonicalizedSecretKeyRing extends CanonicalizedKeyRing {
     }
 
     public CanonicalizedSecretKey getSecretKey(long id) {
-        return new CanonicalizedSecretKey(this, getRing().getSecretKey(id));
+        PGPSecretKey secretKey = getRing().getSecretKey(id);
+        if (secretKey == null) {
+            return null;
+        }
+        return new CanonicalizedSecretKey(this, secretKey);
     }
 
     public IterableIterator<CanonicalizedSecretKey> secretKeyIterator() {

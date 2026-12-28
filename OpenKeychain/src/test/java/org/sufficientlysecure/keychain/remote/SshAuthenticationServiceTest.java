@@ -1,6 +1,7 @@
 package org.sufficientlysecure.keychain.remote;
 
 import java.lang.reflect.Field;
+import java.security.PublicKey;
 
 import android.content.Intent;
 
@@ -10,10 +11,15 @@ import org.junit.runner.RunWith;
 import org.openintents.ssh.authentication.ISshAuthenticationService;
 import org.openintents.ssh.authentication.SshAuthenticationApi;
 import org.openintents.ssh.authentication.SshAuthenticationApiError;
+import org.openintents.ssh.authentication.response.PublicKeyResponse;
 import org.robolectric.Robolectric;
 import org.robolectric.shadows.ShadowLog;
 import org.sufficientlysecure.keychain.KeychainTestRunner;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
+import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKey;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -71,6 +77,197 @@ public class SshAuthenticationServiceTest {
         assertEquals(SshAuthenticationApi.RESULT_CODE_USER_INTERACTION_REQUIRED,
                 result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
         assertNotNull(result.getParcelableExtra(SshAuthenticationApi.EXTRA_PENDING_INTENT));
+    }
+
+    @Test
+    public void selectKeyWithAuthenticationSubkeyIdReturnsThatSubkey() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long authSubKeyId = 0xAAAAAAAAAAAAAAAAL;
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey authSubKey = mock(CanonicalizedPublicKey.class);
+        UnifiedKeyInfo unifiedKeyInfo = mock(UnifiedKeyInfo.class);
+        when(keyRepository.getMasterKeyIdBySubkeyId(authSubKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(publicKeyRing.getPublicKey(authSubKeyId)).thenReturn(authSubKey);
+        when(authSubKey.canAuthenticate()).thenReturn(true);
+        when(authSubKey.isValid()).thenReturn(true);
+        when(authSubKey.isSecure()).thenReturn(true);
+        when(keyRepository.getUnifiedKeyInfo(masterKeyId)).thenReturn(unifiedKeyInfo);
+        when(unifiedKeyInfo.user_id()).thenReturn("Test User");
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_SELECT_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(authSubKeyId));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_SUCCESS,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        assertEquals(String.valueOf(authSubKeyId),
+                result.getStringExtra(SshAuthenticationApi.EXTRA_KEY_ID));
+        assertEquals("Test User (" + Long.toHexString(authSubKeyId) + ")",
+                result.getStringExtra(SshAuthenticationApi.EXTRA_KEY_DESCRIPTION));
+    }
+
+    @Test
+    public void selectKeyWithNonAuthenticationSubkeyReturnsNoAuthKeyError() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long subKeyId = 0xBBBBBBBBBBBBBBBBL;
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey subKey = mock(CanonicalizedPublicKey.class);
+        when(keyRepository.getMasterKeyIdBySubkeyId(subKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(publicKeyRing.getPublicKey(subKeyId)).thenReturn(subKey);
+        when(subKey.canAuthenticate()).thenReturn(false);
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_SELECT_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(subKeyId));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_ERROR,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        SshAuthenticationApiError error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
+        assertNotNull(error);
+        assertEquals(SshAuthenticationApiError.NO_AUTH_KEY, error.getError());
+    }
+
+    @Test
+    public void getPublicKeyWithAuthenticationSubkeyIdUsesThatSubkey() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long authSubKeyId = 0xAAAAAAAAAAAAAAAAL;
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey authSubKey = mock(CanonicalizedPublicKey.class);
+        PublicKey jcaPublicKey = mock(PublicKey.class);
+        when(keyRepository.getMasterKeyIdBySubkeyId(authSubKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(publicKeyRing.getPublicKey(authSubKeyId)).thenReturn(authSubKey);
+        when(authSubKey.canAuthenticate()).thenReturn(true);
+        when(authSubKey.isValid()).thenReturn(true);
+        when(authSubKey.isSecure()).thenReturn(true);
+        when(authSubKey.getJcaPublicKey()).thenReturn(jcaPublicKey);
+        when(jcaPublicKey.getEncoded()).thenReturn(new byte[] { 1, 2, 3 });
+        when(jcaPublicKey.getAlgorithm()).thenReturn("RSA");
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_GET_PUBLIC_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(authSubKeyId));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_SUCCESS,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        PublicKeyResponse response = new PublicKeyResponse(result);
+        assertEquals(SshAuthenticationApi.RSA, response.getKeyAlgorithm());
+        assertEquals(3, response.getEncodedPublicKey().length);
+    }
+
+    @Test
+    public void getPublicKeyWithNonAuthenticationSubkeyReturnsNoAuthKeyError() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long subKeyId = 0xBBBBBBBBBBBBBBBBL;
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey subKey = mock(CanonicalizedPublicKey.class);
+        when(keyRepository.getMasterKeyIdBySubkeyId(subKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(publicKeyRing.getPublicKey(subKeyId)).thenReturn(subKey);
+        when(subKey.canAuthenticate()).thenReturn(false);
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_GET_PUBLIC_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(subKeyId));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_ERROR,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        SshAuthenticationApiError error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
+        assertNotNull(error);
+        assertEquals(SshAuthenticationApiError.NO_AUTH_KEY, error.getError());
+    }
+
+    @Test
+    public void getPublicKeyWithFutureDatedAuthenticationSubkeyReturnsNoAuthKeyError() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long authSubKeyId = 0xAAAAAAAAAAAAAAAAL;
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey authSubKey = mock(CanonicalizedPublicKey.class);
+        when(keyRepository.getMasterKeyIdBySubkeyId(authSubKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(publicKeyRing.getPublicKey(authSubKeyId)).thenReturn(authSubKey);
+        when(authSubKey.canAuthenticate()).thenReturn(true);
+        when(authSubKey.isValid()).thenReturn(false);
+        when(authSubKey.isSecure()).thenReturn(true);
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_GET_PUBLIC_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(authSubKeyId));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_ERROR,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        SshAuthenticationApiError error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
+        assertNotNull(error);
+        assertEquals(SshAuthenticationApiError.NO_AUTH_KEY, error.getError());
+    }
+
+    @Test
+    public void getPublicKeyWithInsecureAuthenticationSubkeyReturnsNoAuthKeyError() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long authSubKeyId = 0xAAAAAAAAAAAAAAAAL;
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey authSubKey = mock(CanonicalizedPublicKey.class);
+        when(keyRepository.getMasterKeyIdBySubkeyId(authSubKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(publicKeyRing.getPublicKey(authSubKeyId)).thenReturn(authSubKey);
+        when(authSubKey.canAuthenticate()).thenReturn(true);
+        when(authSubKey.isValid()).thenReturn(true);
+        when(authSubKey.isSecure()).thenReturn(false);
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_GET_PUBLIC_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(authSubKeyId));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_ERROR,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        SshAuthenticationApiError error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
+        assertNotNull(error);
+        assertEquals(SshAuthenticationApiError.NO_AUTH_KEY, error.getError());
+    }
+
+    @Test
+    public void signWithExplicitAuthSubkeyMissingFromSecretRingReturnsError() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long authSubKeyId = 0xAAAAAAAAAAAAAAAAL;
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey authSubKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedSecretKeyRing secretKeyRing = mock(CanonicalizedSecretKeyRing.class);
+        when(keyRepository.getMasterKeyIdBySubkeyId(authSubKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(keyRepository.getCanonicalizedSecretKeyRing(masterKeyId)).thenReturn(secretKeyRing);
+        when(publicKeyRing.getPublicKey(authSubKeyId)).thenReturn(authSubKey);
+        when(secretKeyRing.getSecretKey(authSubKeyId)).thenReturn(null);
+        when(authSubKey.canAuthenticate()).thenReturn(true);
+        when(authSubKey.isValid()).thenReturn(true);
+        when(authSubKey.isSecure()).thenReturn(true);
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_SIGN);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(authSubKeyId));
+        request.putExtra(SshAuthenticationApi.EXTRA_CHALLENGE, new byte[] { 1, 2, 3, 4 });
+        request.putExtra(SshAuthenticationApi.EXTRA_HASH_ALGORITHM, SshAuthenticationApi.SHA256);
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_ERROR,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        SshAuthenticationApiError error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
+        assertNotNull(error);
+        assertEquals(SshAuthenticationApiError.NO_AUTH_KEY, error.getError());
     }
 
     private Intent execute(Intent request) throws Exception {
