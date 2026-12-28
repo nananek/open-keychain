@@ -30,7 +30,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.security.SignatureException;
-import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -66,6 +65,7 @@ import org.sufficientlysecure.keychain.pgp.PgpSecurityConstants.OpenKeychainComp
 import org.sufficientlysecure.keychain.pgp.PgpSecurityConstants.OpenKeychainHashAlgorithmTags;
 import org.sufficientlysecure.keychain.pgp.PgpSecurityConstants.OpenKeychainSymmetricKeyAlgorithmTags;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
+import org.sufficientlysecure.keychain.remote.AllowedKeysPolicy;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenSubkeyMatcher;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
@@ -251,8 +251,9 @@ public class PgpSignEncryptOperation extends BaseOperation<PgpSignEncryptInputPa
                         mKeyRepository.getCanonicalizedSecretKeyRing(signingMasterKeyId);
                 signingKey = signingKeyRing.getSecretKey(signingSubKeyId);
 
-                Collection<Long> allowedSigningKeyIds = data.getAllowedSigningKeyIds();
-                if (allowedSigningKeyIds != null && !allowedSigningKeyIds.contains(signingMasterKeyId)) {
+                AllowedKeysPolicy.Decision accessDecision =
+                        new AllowedKeysPolicy(data.getAllowedSigningKeyIds()).check(signingMasterKeyId);
+                if (!accessDecision.isAllowed()) {
                     // this key is in our db, but NOT allowed!
                     log.add(LogType.MSG_PSE_ERROR_KEY_NOT_ALLOWED, indent + 1);
                     return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_KEY_DISALLOWED, log);

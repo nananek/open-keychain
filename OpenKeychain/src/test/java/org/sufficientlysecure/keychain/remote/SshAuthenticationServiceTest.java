@@ -3,7 +3,9 @@ package org.sufficientlysecure.keychain.remote;
 import java.lang.reflect.Field;
 import java.security.PublicKey;
 import java.util.Arrays;
+import java.util.HashSet;
 
+import android.app.PendingIntent;
 import android.content.Intent;
 
 import org.junit.Before;
@@ -14,6 +16,7 @@ import org.openintents.ssh.authentication.SshAuthenticationApi;
 import org.openintents.ssh.authentication.SshAuthenticationApiError;
 import org.openintents.ssh.authentication.response.PublicKeyResponse;
 import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.shadows.ShadowLog;
 import org.sufficientlysecure.keychain.KeychainTestRunner;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
@@ -28,6 +31,8 @@ import org.sufficientlysecure.keychain.util.IterableIterator;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -46,11 +51,89 @@ public class SshAuthenticationServiceTest {
         service = Robolectric.buildService(SshAuthenticationService.class).create().get();
         keyRepository = mock(KeyRepository.class);
         apiPermissionHelper = mock(ApiPermissionHelper.class);
-        when(apiPermissionHelper.isAllowedOrReturnIntent(any(Intent.class))).thenReturn(null);
+        when(apiPermissionHelper.checkPermission(any(Intent.class)))
+                .thenReturn(ApiPermissionHelper.PermissionResult.allowed());
+        when(apiPermissionHelper.getAllowedKeyIdsForCurrentCaller()).thenReturn(new HashSet<>());
         when(apiPermissionHelper.getCurrentCallingPackage()).thenReturn("test.package");
 
         setField(service, "mKeyRepository", keyRepository);
         setField(service, "mApiPermissionHelper", apiPermissionHelper);
+    }
+
+    @Test
+    public void permissionDeniedWithRegistrationRequiredReturnsSshPendingIntent() throws Exception {
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                RuntimeEnvironment.getApplication(), 0, new Intent(), PendingIntent.FLAG_IMMUTABLE);
+        when(apiPermissionHelper.checkPermission(any(Intent.class)))
+                .thenReturn(ApiPermissionHelper.PermissionResult.registrationRequired(pendingIntent));
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_SELECT_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(1L));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_USER_INTERACTION_REQUIRED,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        PendingIntent returnedPendingIntent =
+                result.getParcelableExtra(SshAuthenticationApi.EXTRA_PENDING_INTENT);
+        assertNotNull(returnedPendingIntent);
+        assertEquals(pendingIntent, returnedPendingIntent);
+        assertNull(result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR));
+    }
+
+    @Test
+    public void permissionDeniedWithWrongSignatureReturnsSshPendingIntent() throws Exception {
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                RuntimeEnvironment.getApplication(), 0, new Intent(), PendingIntent.FLAG_IMMUTABLE);
+        when(apiPermissionHelper.checkPermission(any(Intent.class)))
+                .thenReturn(ApiPermissionHelper.PermissionResult.wrongSignature(pendingIntent));
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_GET_SSH_PUBLIC_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_USER_INTERACTION_REQUIRED,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        assertNotNull(result.getParcelableExtra(SshAuthenticationApi.EXTRA_PENDING_INTENT));
+        assertNull(result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR));
+    }
+
+    @Test
+    public void permissionDeniedWithErrorReturnsSshAuthenticationApiError() throws Exception {
+        when(apiPermissionHelper.checkPermission(any(Intent.class)))
+                .thenReturn(ApiPermissionHelper.PermissionResult.error("package unavailable"));
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_SELECT_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_ERROR,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        Object error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
+        assertTrue(error instanceof SshAuthenticationApiError);
+        SshAuthenticationApiError sshError = (SshAuthenticationApiError) error;
+        assertEquals(SshAuthenticationApiError.GENERIC_ERROR, sshError.getError());
+        assertEquals("package unavailable", sshError.getMessage());
+    }
+
+    @Test
+    public void incompatibleApiVersionReturnsSshError() throws Exception {
+        Intent request = new Intent(SshAuthenticationApi.ACTION_SELECT_KEY);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, 999);
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_ERROR,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        Object error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
+        assertTrue(error instanceof SshAuthenticationApiError);
+        SshAuthenticationApiError sshError = (SshAuthenticationApiError) error;
+        assertEquals(SshAuthenticationApiError.INCOMPATIBLE_API_VERSIONS, sshError.getError());
+        assertTrue(sshError.getMessage().contains("used : 999"));
+        assertTrue(sshError.getMessage().contains("supported : [1]"));
     }
 
     @Test
