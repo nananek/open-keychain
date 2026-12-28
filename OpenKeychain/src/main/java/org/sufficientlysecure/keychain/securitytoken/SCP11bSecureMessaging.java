@@ -287,9 +287,8 @@ class SCP11bSecureMessaging implements SecureMessaging {
         // retrieving key algorithm
         cmd = commandFactory.createGetDataCommand(0x00, OPENPGP_SECURE_MESSAGING_KEY_ATTRIBUTES_TAG);
         resp = t.communicate(cmd);
-        if (!resp.isSuccess()) {
-            throw new SecureMessagingException("failed to retrieve secure messaging key attributes");
-        }
+        SecurityTokenConnection.requireSuccess(resp,
+                "failed to retrieve secure messaging key attributes", SecureMessagingException::new);
         tlvs = Iso7816TLV.readList(resp.getData(), true);
         if ((tlvs == null)
             || (tlvs.length != 1)
@@ -318,23 +317,20 @@ class SCP11bSecureMessaging implements SecureMessaging {
                 // retrieving certificate
                 cmd = commandFactory.createSelectSecureMessagingCertificateCommand();
                 resp = t.communicate(cmd);
-                if (!resp.isSuccess()) {
-                    throw new SecureMessagingException("failed to select secure messaging certificate");
-                }
+                SecurityTokenConnection.requireSuccess(resp,
+                        "failed to select secure messaging certificate", SecureMessagingException::new);
                 cmd = commandFactory.createGetDataCardHolderCertCommand();
                 resp = t.communicate(cmd);
-                if (!resp.isSuccess()) {
-                    throw new SecureMessagingException("failed to retrieve secure messaging certificate");
-                }
+                SecurityTokenConnection.requireSuccess(resp,
+                        "failed to retrieve secure messaging certificate", SecureMessagingException::new);
 
                 pkcard = verifyCertificate(ctx, eckf, resp.getData());
 
             } else {
                 cmd = commandFactory.createRetrieveSecureMessagingPublicKeyCommand();
                 resp = t.communicate(cmd);
-                if (!resp.isSuccess()) {
-                    throw new SecureMessagingException("failed to retrieve secure messaging public key");
-                }
+                SecurityTokenConnection.requireSuccess(resp,
+                        "failed to retrieve secure messaging public key", SecureMessagingException::new);
                 tlvs = Iso7816TLV.readList(resp.getData(), true);
                 if ((tlvs == null)
                         || (tlvs.length != 1)
@@ -379,22 +375,16 @@ class SCP11bSecureMessaging implements SecureMessaging {
 
             int csize = (int)Math.ceil(epkoce.getParams().getCurve().getField().getFieldSize() / 8.0);
 
-            ByteArrayOutputStream pkout = new ByteArrayOutputStream(), bout = new ByteArrayOutputStream();
-
-            pkout.write((byte)0x04);
-            SecurityTokenUtils.writeBits(pkout, epkoce.getW().getAffineX(), csize);
-            SecurityTokenUtils.writeBits(pkout, epkoce.getW().getAffineY(), csize);
-
+            byte[] pkout = SecurityTokenUtils.encodeUncompressedEcPoint(epkoce, csize);
+            ByteArrayOutputStream bout = new ByteArrayOutputStream();
             bout.write(crt_template);
-            bout.write(SecurityTokenUtils.encodeLength(pkout.size()));
-            pkout.writeTo(bout);
-            pkout = bout;
+            bout.write(SecurityTokenUtils.encodeLength(pkout.length));
+            bout.write(pkout);
 
-            cmd = commandFactory.createInternalAuthForSecureMessagingCommand(pkout.toByteArray());
+            cmd = commandFactory.createInternalAuthForSecureMessagingCommand(bout.toByteArray());
             resp = t.communicate(cmd);
-            if (!resp.isSuccess()) {
-                throw new SecureMessagingException("failed to initiate internal authenticate");
-            }
+            SecurityTokenConnection.requireSuccess(resp,
+                    "failed to initiate internal authenticate", SecureMessagingException::new);
 
             tlvs = Iso7816TLV.readList(resp.getData(), true);
             if ((tlvs == null)
@@ -468,7 +458,7 @@ class SCP11bSecureMessaging implements SecureMessaging {
             mac.init(new SecretKeySpec(rkey, SCP11_SYMMETRIC_ALGO));
 
             shs = resp.getData();
-            mac.update(pkout.toByteArray());
+            mac.update(pkout);
             mac.update(shs, 0, shs.length - 2 - AES_BLOCK_SIZE);
             shs = mac.doFinal();
 

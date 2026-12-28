@@ -28,7 +28,6 @@ import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.encoders.Hex;
-import org.sufficientlysecure.keychain.securitytoken.CardException;
 import org.sufficientlysecure.keychain.securitytoken.CommandApdu;
 import org.sufficientlysecure.keychain.securitytoken.EcKeyFormat;
 import org.sufficientlysecure.keychain.securitytoken.KeyFormat;
@@ -182,9 +181,7 @@ public class SecurityTokenPsoSignTokenOp {
 
         connection.invalidateSingleUsePw1();
 
-        if (!response.isSuccess()) {
-            throw new CardException("Failed to sign", response.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response, "Failed to sign");
 
         return encodeSignature(response.getData(), signKeyFormat);
     }
@@ -206,11 +203,7 @@ public class SecurityTokenPsoSignTokenOp {
         // Command APDU for INTERNAL AUTHENTICATE (page 55)
         CommandApdu command = connection.getCommandFactory().createInternalAuthCommand(data);
         ResponseApdu response = connection.communicate(command);
-
-        if (!response.isSuccess()) {
-            throw new CardException("Failed to sign", response.getSw());
-        }
-
+        SecurityTokenConnection.requireSuccess(response, "Failed to sign");
         return encodeSignature(response.getData(), authKeyFormat);
     }
 }

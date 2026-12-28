@@ -75,24 +75,17 @@ public class SecurityTokenUtils {
         return attrs;
     }
 
-    private static byte[] generateLengthByteArray(int length) throws IOException {
-        if (length < 128) {
-            return new byte[]{(byte) length};
-        } else if (length < 256) {
-            return new byte[]{(byte) 0x81, (byte) length};
-        } else if (length < 65536) {
-            return new byte[]{(byte) 0x82, (byte) (length >> 8), (byte) (length & 0xFF)};
-        } else {
+    private static byte[] encodeTemplateLength(int length) throws IOException {
+        if (length >= 65536) {
             throw new IOException("Unsupported key length");
         }
+        return encodeLength(length, 0xFFFF);
     }
 
     public static byte[] createRSAPrivKeyTemplate(RSAPrivateCrtKey secretKey, KeyType slot,
             RsaKeyFormat format) throws IOException {
-        ByteArrayOutputStream stream = new ByteArrayOutputStream(),
-                template = new ByteArrayOutputStream(),
-                data = new ByteArrayOutputStream(),
-                res = new ByteArrayOutputStream();
+        ByteArrayOutputStream template = new ByteArrayOutputStream(),
+                data = new ByteArrayOutputStream();
 
         int expLengthBytes = (format.exponentLength() + 7) / 8;
         // Public exponent
@@ -100,7 +93,7 @@ public class SecurityTokenUtils {
         writeBits(data, secretKey.getPublicExponent(), expLengthBytes);
 
         final int modLengthBytes = format.modulusLength() / 8;
-        final byte[] lengthByteArray = generateLengthByteArray(modLengthBytes / 2);
+        final byte[] lengthByteArray = encodeTemplateLength(modLengthBytes / 2);
 
         // Prime P, length modLengthBytes / 2
         template.write(Hex.decode("92"));
@@ -133,41 +126,17 @@ public class SecurityTokenUtils {
         if (format.rsaImportFormat().isIncludeModulus()) {
             // Modulus, length modLengthBytes, last item in private key template
             template.write(Hex.decode("97"));
-            template.write(generateLengthByteArray(modLengthBytes));
+            template.write(encodeTemplateLength(modLengthBytes));
             writeBits(data, secretKey.getModulus(), modLengthBytes);
         }
 
-        // Bundle up
-
-        // Ext header list data
-        // Control Reference Template to indicate the private key
-        stream.write(slot.getSlot());
-        stream.write(0);
-
-        // Cardholder private key template
-        stream.write(Hex.decode("7F48"));
-        stream.write(encodeLength(template.size()));
-        stream.write(template.toByteArray());
-
-        // Concatenation of key data as defined in DO 7F48
-        stream.write(Hex.decode("5F48"));
-        stream.write(encodeLength(data.size()));
-        stream.write(data.toByteArray());
-
-        // Result tlv
-        res.write(Hex.decode("4D"));
-        res.write(encodeLength(stream.size()));
-        res.write(stream.toByteArray());
-
-        return res.toByteArray();
+        return wrapPrivateKeyTemplate(slot, template.toByteArray(), data.toByteArray());
     }
 
     public static byte[] createECPrivKeyTemplate(ECPrivateKey secretKey, ECPublicKey publicKey, KeyType slot,
             EcKeyFormat format) throws IOException {
-        ByteArrayOutputStream stream = new ByteArrayOutputStream(),
-                template = new ByteArrayOutputStream(),
-                data = new ByteArrayOutputStream(),
-                res = new ByteArrayOutputStream();
+        ByteArrayOutputStream template = new ByteArrayOutputStream(),
+                data = new ByteArrayOutputStream();
 
         final int csize = (int) Math.ceil(publicKey.getParams().getCurve().getField().getFieldSize() / 8.0);
 
@@ -176,42 +145,56 @@ public class SecurityTokenUtils {
         template.write(encodeLength(data.size()));
 
         if (format.withPubkey()) {
-            data.write(Hex.decode("04"));
-            writeBits(data, publicKey.getW().getAffineX(), csize);
-            writeBits(data, publicKey.getW().getAffineY(), csize);
+            data.write(encodeUncompressedEcPoint(publicKey, csize));
             template.write(Hex.decode("99"));
             template.write(encodeLength(1 + 2 * csize));
         }
 
-        // Bundle up
+        return wrapPrivateKeyTemplate(slot, template.toByteArray(), data.toByteArray());
+    }
 
+    private static byte[] wrapPrivateKeyTemplate(KeyType slot, byte[] template, byte[] data)
+            throws IOException {
         // Ext header list data
         // Control Reference Template to indicate the private key
+        ByteArrayOutputStream stream = new ByteArrayOutputStream();
         stream.write(slot.getSlot());
         stream.write(0);
 
         // Cardholder private key template
         stream.write(Hex.decode("7F48"));
-        stream.write(encodeLength(template.size()));
-        stream.write(template.toByteArray());
+        stream.write(encodeLength(template.length));
+        stream.write(template);
 
         // Concatenation of key data as defined in DO 7F48
         stream.write(Hex.decode("5F48"));
-        stream.write(encodeLength(data.size()));
-        stream.write(data.toByteArray());
+        stream.write(encodeLength(data.length));
+        stream.write(data);
 
         // Result tlv
+        ByteArrayOutputStream res = new ByteArrayOutputStream();
         res.write(Hex.decode("4D"));
         res.write(encodeLength(stream.size()));
         res.write(stream.toByteArray());
-
         return res.toByteArray();
     }
 
+    static byte[] encodeUncompressedEcPoint(ECPublicKey publicKey, int csize) {
+        ByteArrayOutputStream point = new ByteArrayOutputStream();
+        point.write(0x04);
+        writeBits(point, publicKey.getW().getAffineX(), csize);
+        writeBits(point, publicKey.getW().getAffineY(), csize);
+        return point.toByteArray();
+    }
+
     static byte[] encodeLength(int len) {
+        return encodeLength(len, 0xFFFFFF);
+    }
+
+    public static byte[] encodeLength(int len, int maxLength) {
         if (len < 0) {
             throw new IllegalArgumentException("length is negative");
-        } else if (len >= 16777216) {
+        } else if (len > maxLength) {
             throw new IllegalArgumentException("length is too big: " + len);
         }
         byte[] res;

@@ -30,7 +30,6 @@ import androidx.annotation.VisibleForTesting;
 
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
-import org.sufficientlysecure.keychain.securitytoken.CardException;
 import org.sufficientlysecure.keychain.securitytoken.CommandApdu;
 import org.sufficientlysecure.keychain.securitytoken.EcKeyFormat;
 import org.sufficientlysecure.keychain.securitytoken.KeyFormat;
@@ -141,10 +140,7 @@ public class SecurityTokenChangeKeyTokenOp {
 
         CommandApdu apdu = connection.getCommandFactory().createPutKeyCommand(keyBytes);
         ResponseApdu response = connection.communicate(apdu);
-
-        if (!response.isSuccess()) {
-            throw new CardException("Key export to Security Token failed", response.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response, "Key export to Security Token failed");
     }
 
     private byte[] createAttributesForSecretKey(KeyType slot, CanonicalizedSecretKey secretKey) throws IOException {
@@ -187,10 +183,7 @@ public class SecurityTokenChangeKeyTokenOp {
 
         CommandApdu command = connection.getCommandFactory().createPutDataCommand(dataObject, data);
         ResponseApdu response = connection.communicate(command);
-
-        if (!response.isSuccess()) {
-            throw new CardException("Failed to put data.", response.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response, "Failed to put data.");
     }
 
     private boolean isSlotEmpty(KeyType keyType) throws IOException {
