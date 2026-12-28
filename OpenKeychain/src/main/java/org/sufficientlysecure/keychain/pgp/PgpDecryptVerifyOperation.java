@@ -73,6 +73,7 @@ import org.sufficientlysecure.keychain.pgp.SecurityProblem.EncryptionAlgorithmPr
 import org.sufficientlysecure.keychain.pgp.SecurityProblem.KeySecurityProblem;
 import org.sufficientlysecure.keychain.pgp.SecurityProblem.MissingMdc;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
+import org.sufficientlysecure.keychain.remote.AllowedKeysPolicy;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel.RequireAnyDecryptPassphraseBuilder;
@@ -609,6 +610,8 @@ public class PgpDecryptVerifyOperation extends BaseOperation<PgpDecryptVerifyInp
 
         Passphrase passphrase = null;
 
+        AllowedKeysPolicy allowedKeysPolicy = new AllowedKeysPolicy(input.getAllowedKeyIds());
+
         Iterator<?> it = enc.getEncryptedDataObjects();
 
         RequireAnyDecryptPassphraseBuilder requirePassphraseBuilder = new RequireAnyDecryptPassphraseBuilder();
@@ -641,12 +644,12 @@ public class PgpDecryptVerifyOperation extends BaseOperation<PgpDecryptVerifyInp
                     }
 
                     // allow only specific keys for decryption?
-                    if (input.getAllowedKeyIds() != null) {
+                    if (allowedKeysPolicy.hasRestrictions()) {
                         Timber.d("encData.getKeyID(): " + subKeyId);
                         Timber.d("mAllowedKeyIds: " + input.getAllowedKeyIds());
                         Timber.d("masterKeyId: " + masterKeyId);
 
-                        if (!input.getAllowedKeyIds().contains(masterKeyId)) {
+                        if (!allowedKeysPolicy.isAllowed(masterKeyId)) {
                             // this key is in our db, but NOT allowed!
                             // continue with the next packet in the while loop
                             result.skippedDisallowedEncryptionKeys.add(subKeyId);

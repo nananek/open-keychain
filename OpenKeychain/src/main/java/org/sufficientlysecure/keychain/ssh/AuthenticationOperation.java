@@ -21,7 +21,6 @@ package org.sufficientlysecure.keychain.ssh;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Collection;
 
 import android.content.Context;
 import androidx.annotation.NonNull;
@@ -38,6 +37,7 @@ import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 import org.sufficientlysecure.keychain.pgp.PassphraseCacheInterface;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
+import org.sufficientlysecure.keychain.remote.AllowedKeysPolicy;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
 import org.sufficientlysecure.keychain.daos.KeyRepository.NotFoundException;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenSubkeyMatcher;
@@ -142,8 +142,9 @@ public class AuthenticationOperation extends BaseOperation<AuthenticationParcel>
         }
 
         // Make sure the client is allowed to access this key
-        Collection<Long> allowedAuthenticationKeyIds = data.getAllowedAuthenticationKeyIds();
-        if (allowedAuthenticationKeyIds != null && !allowedAuthenticationKeyIds.contains(authMasterKeyId)) {
+        AllowedKeysPolicy.Decision accessDecision =
+                new AllowedKeysPolicy(data.getAllowedAuthenticationKeyIds()).check(authMasterKeyId);
+        if (!accessDecision.isAllowed()) {
             // this key is in our db, but NOT allowed!
             log.add(LogType.MSG_AUTH_ERROR_KEY_NOT_ALLOWED, indent + 1);
             return new AuthenticationResult(AuthenticationResult.RESULT_KEY_DISALLOWED, log);

@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
 
 import android.app.PendingIntent;
@@ -55,6 +54,8 @@ import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 import org.sufficientlysecure.keychain.pgp.SshPublicKey;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
 import org.sufficientlysecure.keychain.pgp.exception.PgpKeyNotFoundException;
+import org.sufficientlysecure.keychain.remote.ApiPermissionHelper.PermissionResult;
+import org.sufficientlysecure.keychain.remote.ApiRequirementsChecker.Result;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.ssh.AuthenticationData;
@@ -68,7 +69,6 @@ import timber.log.Timber;
 public class SshAuthenticationService extends Service {
     private ApiPermissionHelper mApiPermissionHelper;
     private KeyRepository mKeyRepository;
-    private ApiAppDao mApiAppDao;
     private ApiPendingIntentFactory mApiPendingIntentFactory;
 
     private static final List<Integer> SUPPORTED_VERSIONS = Collections.unmodifiableList(Collections.singletonList(1));
@@ -81,7 +81,6 @@ public class SshAuthenticationService extends Service {
         super.onCreate();
         mApiPermissionHelper = new ApiPermissionHelper(this, ApiAppDao.getInstance(this));
         mKeyRepository = KeyRepository.create(this);
-        mApiAppDao = ApiAppDao.getInstance(this);
 
         mApiPendingIntentFactory = new ApiPendingIntentFactory(getBaseContext());
     }
@@ -177,7 +176,8 @@ public class SshAuthenticationService extends Service {
         authData.setAuthenticationMasterKeyId(masterKeyId);
         authData.setAuthenticationSubKeyId(authSubKeyId);
 
-        authData.setAllowedAuthenticationKeyIds(getAllowedKeyIds());
+        authData.setAllowedAuthenticationKeyIds(
+                mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller());
 
         authData.setHashAlgorithm(hashAlgorithmTag);
 
@@ -621,36 +621,57 @@ public class SshAuthenticationService extends Service {
         }
     }
 
-    private HashSet<Long> getAllowedKeyIds() {
-        String currentPkg = mApiPermissionHelper.getCurrentCallingPackage();
-        return mApiAppDao.getAllowedKeyIdsForApp(currentPkg);
-    }
-
     /**
      * @return null if basic requirements are met
      */
     private Intent checkRequirements(Intent data) {
-        if (data == null) {
-            return createErrorResult(SshAuthenticationApiError.GENERIC_ERROR, "No parameter bundle");
+        Result result = ApiRequirementsChecker.check(
+                data,
+                SshAuthenticationApi.EXTRA_API_VERSION,
+                INVALID_API_VERSION,
+                SUPPORTED_VERSIONS,
+                "No parameter bundle",
+                mApiPermissionHelper,
+                true);
+        if (!result.isOk()) {
+            return createRequirementsErrorResult(result);
         }
-
-        // check version
-        int apiVersion = data.getIntExtra(SshAuthenticationApi.EXTRA_API_VERSION, INVALID_API_VERSION);
-        if (!SUPPORTED_VERSIONS.contains(apiVersion)) {
-            String errorMsg = "Incompatible API versions:\n"
-                    + "used : " + data.getIntExtra(SshAuthenticationApi.EXTRA_API_VERSION, INVALID_API_VERSION) + "\n"
-                    + "supported : " + SUPPORTED_VERSIONS;
-
-            return createErrorResult(SshAuthenticationApiError.INCOMPATIBLE_API_VERSIONS, errorMsg);
-        }
-
-        // check if caller is allowed to access OpenKeychain
-        Intent result = mApiPermissionHelper.isAllowedOrReturnIntent(data);
-        if (result != null) {
-            return result; // disallowed, redirect to registration
-        }
-
         return null;
+    }
+
+    private Intent createRequirementsErrorResult(Result result) {
+        switch (result.getFailure()) {
+            case MISSING_PARAMETERS:
+                return createErrorResult(SshAuthenticationApiError.GENERIC_ERROR,
+                        result.getMissingParametersMessage());
+            case INCOMPATIBLE_API_VERSION:
+                return createErrorResult(SshAuthenticationApiError.INCOMPATIBLE_API_VERSIONS,
+                        "Incompatible API versions:\n"
+                                + "used : " + result.getUsedApiVersion() + "\n"
+                                + "supported : " + result.getSupportedApiVersions());
+            case PERMISSION_DENIED:
+                return createPermissionResultIntent(result.getPermissionResult());
+            default:
+                throw new AssertionError("Unhandled failure: " + result.getFailure());
+        }
+    }
+
+    private Intent createPermissionResultIntent(PermissionResult permissionResult) {
+        if (permissionResult.requiresUserInteraction()) {
+            Intent result = new Intent();
+            result.putExtra(SshAuthenticationApi.EXTRA_RESULT_CODE,
+                    SshAuthenticationApi.RESULT_CODE_USER_INTERACTION_REQUIRED);
+            result.putExtra(SshAuthenticationApi.EXTRA_PENDING_INTENT,
+                    permissionResult.getPendingIntent());
+            return result;
+        }
+        Intent result = new Intent();
+        result.putExtra(SshAuthenticationApi.EXTRA_ERROR,
+                new SshAuthenticationApiError(SshAuthenticationApiError.GENERIC_ERROR,
+                        permissionResult.getErrorMessage()));
+        result.putExtra(SshAuthenticationApi.EXTRA_RESULT_CODE,
+                SshAuthenticationApi.RESULT_CODE_ERROR);
+        return result;
     }
 
     private Intent createErrorResult(int errorCode, String errorMessage) {

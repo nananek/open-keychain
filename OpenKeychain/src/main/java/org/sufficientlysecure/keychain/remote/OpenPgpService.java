@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
 
 import android.app.PendingIntent;
@@ -75,6 +74,8 @@ import org.sufficientlysecure.keychain.pgp.PgpSignEncryptOperation;
 import org.sufficientlysecure.keychain.pgp.Progressable;
 import org.sufficientlysecure.keychain.pgp.SecurityProblem;
 import org.sufficientlysecure.keychain.provider.KeychainExternalContract.AutocryptStatus;
+import org.sufficientlysecure.keychain.remote.ApiPermissionHelper.PermissionResult;
+import org.sufficientlysecure.keychain.remote.ApiRequirementsChecker.Result;
 import org.sufficientlysecure.keychain.remote.OpenPgpServiceKeyIdExtractor.KeyIdResult;
 import org.sufficientlysecure.keychain.remote.OpenPgpServiceKeyIdExtractor.KeyIdResultStatus;
 import org.sufficientlysecure.keychain.service.BackupKeyringParcel;
@@ -146,7 +147,7 @@ public class OpenPgpService extends Service {
                     throw new Exception("signing subkey not found!", e);
                 }
             }
-            pgpData.setAllowedSigningKeyIds(getAllowedKeyIds());
+            pgpData.setAllowedSigningKeyIds(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller());
 
             // Get Input- and OutputStream from ParcelFileDescriptor
             if (!cleartextSign) {
@@ -269,7 +270,7 @@ public class OpenPgpService extends Service {
                 return result;
             }
             pgpData.setEncryptionMasterKeyIds(keyIdResult.getKeyIds());
-            pgpData.setAllowedSigningKeyIds(getAllowedKeyIds());
+            pgpData.setAllowedSigningKeyIds(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller());
 
             CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(this, data);
             if (inputParcel == null) {
@@ -407,7 +408,7 @@ public class OpenPgpService extends Service {
             // no support for symmetric encryption
             PgpDecryptVerifyInputParcel input = PgpDecryptVerifyInputParcel.builder()
                     .setAllowSymmetricDecryption(false)
-                    .setAllowedKeyIds(new ArrayList<>(getAllowedKeyIds()))
+                    .setAllowedKeyIds(new ArrayList<>(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller()))
                     .setDecryptMetadataOnly(decryptMetadataOnly)
                     .setDetachedSignature(detachedSignature)
                     .setSenderAddress(senderAddress)
@@ -786,9 +787,10 @@ public class OpenPgpService extends Service {
             if (masterKeyIds == null || masterKeyIds.length == 0) {
                 return createErrorResultIntent(OpenPgpError.GENERIC_ERROR, "No keys given for backup");
             }
-            HashSet<Long> allowedKeyIds = getAllowedKeyIds();
+            AllowedKeysPolicy allowedKeysPolicy =
+                    new AllowedKeysPolicy(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller());
             for (long masterKeyId : masterKeyIds) {
-                if (!allowedKeyIds.contains(masterKeyId)) {
+                if (!allowedKeysPolicy.isAllowed(masterKeyId)) {
                     return createErrorResultIntent(OpenPgpError.GENERIC_ERROR, "Key not allowed for this app");
                 }
             }
@@ -835,9 +837,10 @@ public class OpenPgpService extends Service {
         try {
             long[] masterKeyIds = data.getLongArrayExtra(OpenPgpApi.EXTRA_KEY_IDS);
 
-            HashSet<Long> allowedKeyIds = getAllowedKeyIds();
+            AllowedKeysPolicy allowedKeysPolicy =
+                    new AllowedKeysPolicy(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller());
             for (long masterKeyId : masterKeyIds) {
-                if (!allowedKeyIds.contains(masterKeyId)) {
+                if (!allowedKeysPolicy.isAllowed(masterKeyId)) {
                     Intent result = new Intent();
                     String packageName = mApiPermissionHelper.getCurrentCallingPackage();
                     result.putExtra(OpenPgpApi.RESULT_INTENT,
@@ -912,9 +915,9 @@ public class OpenPgpService extends Service {
     }
 
     private Intent checkPermissionImpl(@NonNull Intent data) {
-        Intent permissionIntent = mApiPermissionHelper.isAllowedOrReturnIntent(data);
-        if (permissionIntent != null) {
-            return permissionIntent;
+        Result permissionResult = ApiRequirementsChecker.checkPermission(mApiPermissionHelper, data);
+        if (!permissionResult.isOk()) {
+            return createRequirementsErrorResult(permissionResult);
         }
         Intent result = new Intent();
         result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_SUCCESS);
@@ -930,11 +933,6 @@ public class OpenPgpService extends Service {
         return data;
     }
 
-    private HashSet<Long> getAllowedKeyIds() {
-        String currentPkg = mApiPermissionHelper.getCurrentCallingPackage();
-        return mApiAppDao.getAllowedKeyIdsForApp(currentPkg);
-    }
-
     /**
      * Check requirements:
      * - params != null
@@ -944,40 +942,50 @@ public class OpenPgpService extends Service {
      * @return null if everything is okay, or a Bundle with an createErrorPendingIntent/PendingIntent
      */
     private Intent checkRequirements(Intent data) {
-        // params Bundle is required!
-        if (data == null) {
-            Intent result = new Intent();
-            OpenPgpError error = new OpenPgpError(OpenPgpError.GENERIC_ERROR, "params Bundle required!");
-            result.putExtra(OpenPgpApi.RESULT_ERROR, error);
-            result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR);
-            return result;
-        }
-
-        // version code is required and needs to correspond to version code of service!
-        // History of versions in openpgp-api's CHANGELOG.md
-        if (!SUPPORTED_VERSIONS.contains(data.getIntExtra(OpenPgpApi.EXTRA_API_VERSION, -1))) {
-            Intent result = new Intent();
-            OpenPgpError error = new OpenPgpError
-                    (OpenPgpError.INCOMPATIBLE_API_VERSIONS, "Incompatible API versions!\n"
-                            + "used API version: " + data.getIntExtra(OpenPgpApi.EXTRA_API_VERSION, -1) + "\n"
-                            + "supported API versions: " + SUPPORTED_VERSIONS);
-            result.putExtra(OpenPgpApi.RESULT_ERROR, error);
-            result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR);
-            return result;
-        }
-
-        // special exception: getting a sign key id will also register the app
-        if (OpenPgpApi.ACTION_GET_SIGN_KEY_ID.equals(data.getAction())) {
-            return null;
-        }
-
-        // check if caller is allowed to access OpenKeychain
-        Intent result = mApiPermissionHelper.isAllowedOrReturnIntent(data);
-        if (result != null) {
-            return result;
+        // special exception: getting a sign key id also registers the app, so it must reach
+        // getSignKeyIdImpl before the caller has been allowed; version checking still applies.
+        boolean skipPermissionCheck =
+                data != null && OpenPgpApi.ACTION_GET_SIGN_KEY_ID.equals(data.getAction());
+        Result result = ApiRequirementsChecker.check(
+                data,
+                OpenPgpApi.EXTRA_API_VERSION,
+                -1,
+                SUPPORTED_VERSIONS,
+                "params Bundle required!",
+                mApiPermissionHelper,
+                !skipPermissionCheck);
+        if (!result.isOk()) {
+            return createRequirementsErrorResult(result);
         }
 
         return null;
+    }
+
+    private Intent createRequirementsErrorResult(Result result) {
+        switch (result.getFailure()) {
+            case MISSING_PARAMETERS:
+                return createErrorResultIntent(OpenPgpError.GENERIC_ERROR,
+                        result.getMissingParametersMessage());
+            case INCOMPATIBLE_API_VERSION:
+                return createErrorResultIntent(OpenPgpError.INCOMPATIBLE_API_VERSIONS,
+                        "Incompatible API versions!\n"
+                                + "used API version: " + result.getUsedApiVersion() + "\n"
+                                + "supported API versions: " + result.getSupportedApiVersions());
+            case PERMISSION_DENIED:
+                return createPermissionResultIntent(result.getPermissionResult());
+            default:
+                throw new AssertionError("Unhandled failure: " + result.getFailure());
+        }
+    }
+
+    private Intent createPermissionResultIntent(PermissionResult permissionResult) {
+        if (permissionResult.requiresUserInteraction()) {
+            Intent result = new Intent();
+            result.putExtra(OpenPgpApi.RESULT_INTENT, permissionResult.getPendingIntent());
+            result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED);
+            return result;
+        }
+        return createErrorResultIntent(OpenPgpError.GENERIC_ERROR, permissionResult.getErrorMessage());
     }
 
     private final IOpenPgpService.Stub mBinder = new IOpenPgpService.Stub() {

@@ -21,6 +21,7 @@ package org.sufficientlysecure.keychain.remote;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HashSet;
 
 import android.annotation.SuppressLint;
 import android.app.PendingIntent;
@@ -32,6 +33,7 @@ import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.pm.Signature;
 import android.os.Binder;
 
+import androidx.annotation.Nullable;
 import org.openintents.openpgp.OpenPgpError;
 import org.openintents.openpgp.util.OpenPgpApi;
 import org.sufficientlysecure.keychain.R;
@@ -62,6 +64,66 @@ public class ApiPermissionHelper {
         }
     }
 
+    public static final class PermissionResult {
+        public enum Status {
+            ALLOWED,
+            REGISTRATION_REQUIRED,
+            WRONG_SIGNATURE,
+            ERROR
+        }
+
+        private final Status status;
+        @Nullable
+        private final PendingIntent pendingIntent;
+        @Nullable
+        private final String errorMessage;
+
+        private PermissionResult(Status status, @Nullable PendingIntent pendingIntent,
+                @Nullable String errorMessage) {
+            this.status = status;
+            this.pendingIntent = pendingIntent;
+            this.errorMessage = errorMessage;
+        }
+
+        public static PermissionResult allowed() {
+            return new PermissionResult(Status.ALLOWED, null, null);
+        }
+
+        public static PermissionResult registrationRequired(PendingIntent pendingIntent) {
+            return new PermissionResult(Status.REGISTRATION_REQUIRED, pendingIntent, null);
+        }
+
+        public static PermissionResult wrongSignature(PendingIntent pendingIntent) {
+            return new PermissionResult(Status.WRONG_SIGNATURE, pendingIntent, null);
+        }
+
+        public static PermissionResult error(String errorMessage) {
+            return new PermissionResult(Status.ERROR, null, errorMessage);
+        }
+
+        public boolean isAllowed() {
+            return status == Status.ALLOWED;
+        }
+
+        public boolean requiresUserInteraction() {
+            return pendingIntent != null;
+        }
+
+        public Status getStatus() {
+            return status;
+        }
+
+        @Nullable
+        public PendingIntent getPendingIntent() {
+            return pendingIntent;
+        }
+
+        @Nullable
+        public String getErrorMessage() {
+            return errorMessage;
+        }
+    }
+
     /** Returns true iff the caller is allowed, or false on any type of problem.
      * This method should only be used in cases where error handling is dealt with separately.
      */
@@ -74,15 +136,15 @@ public class ApiPermissionHelper {
     }
 
     /**
-     * Checks if caller is allowed to access the API
-     *
-     * @return null if caller is allowed, or a Bundle with a PendingIntent
+     * Checks if caller is allowed to access the API and returns a protocol-neutral result.
+     * Services are responsible for converting this result into their own error or
+     * user-interaction response format.
      */
-    protected Intent isAllowedOrReturnIntent(Intent data) {
+    public PermissionResult checkPermission(Intent data) {
         ApiPendingIntentFactory piFactory = new ApiPendingIntentFactory(mContext);
         try {
             if (isCallerAllowed()) {
-                return null;
+                return PermissionResult.allowed();
             } else {
                 String packageName = getCurrentCallingPackage();
                 Timber.d("isAllowed packageName: " + packageName);
@@ -92,36 +154,43 @@ public class ApiPermissionHelper {
                     packageCertificate = getPackageCertificate(packageName);
                 } catch (NameNotFoundException e) {
                     Timber.e(e, "Should not happen, returning!");
-                    // return error
-                    Intent result = new Intent();
-                    result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR);
-                    result.putExtra(OpenPgpApi.RESULT_ERROR,
-                            new OpenPgpError(OpenPgpError.GENERIC_ERROR, e.getMessage()));
-                    return result;
+                    return PermissionResult.error(e.getMessage());
                 }
                 Timber.e("Not allowed to use service! return PendingIntent for registration!");
 
                 PendingIntent pi = piFactory.createRegisterPendingIntent(data, packageName, packageCertificate);
-
-                // return PendingIntent to be executed by client
-                Intent result = new Intent();
-                result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED);
-                result.putExtra(OpenPgpApi.RESULT_INTENT, pi);
-
-                return result;
+                return PermissionResult.registrationRequired(pi);
             }
         } catch (WrongPackageCertificateException e) {
             Timber.e(e, "wrong signature!");
 
-            PendingIntent pi = piFactory.createErrorPendingIntent(data, mContext.getString(R.string.api_error_wrong_signature));
-
-            // return PendingIntent to be executed by client
-            Intent result = new Intent();
-            result.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED);
-            result.putExtra(OpenPgpApi.RESULT_INTENT, pi);
-
-            return result;
+            PendingIntent pi = piFactory.createErrorPendingIntent(data,
+                    mContext.getString(R.string.api_error_wrong_signature));
+            return PermissionResult.wrongSignature(pi);
         }
+    }
+
+    /**
+     * Legacy OpenPGP adapter retained for compatibility. New code should use
+     * {@link #checkPermission(Intent)} and adapt the result in its protocol layer.
+     */
+    @Deprecated
+    protected Intent isAllowedOrReturnIntent(Intent data) {
+        PermissionResult result = checkPermission(data);
+        if (result.isAllowed()) {
+            return null;
+        }
+        if (result.requiresUserInteraction()) {
+            Intent intent = new Intent();
+            intent.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED);
+            intent.putExtra(OpenPgpApi.RESULT_INTENT, result.getPendingIntent());
+            return intent;
+        }
+        Intent intent = new Intent();
+        intent.putExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR);
+        intent.putExtra(OpenPgpApi.RESULT_ERROR,
+                new OpenPgpError(OpenPgpError.GENERIC_ERROR, result.getErrorMessage()));
+        return intent;
     }
 
     byte[] getPackageCertificateOrError(String packageName) {
@@ -150,6 +219,11 @@ public class ApiPermissionHelper {
         // Google Play does not allow the introduction of new certificates into an existing apk
         // Also see this attack: http://stackoverflow.com/a/10567852
         return outputStream.toByteArray();
+    }
+
+    public HashSet<Long> getAllowedKeyIdsForCurrentCaller() {
+        String currentPkg = getCurrentCallingPackage();
+        return mApiAppDao.getAllowedKeyIdsForApp(currentPkg);
     }
 
     /**

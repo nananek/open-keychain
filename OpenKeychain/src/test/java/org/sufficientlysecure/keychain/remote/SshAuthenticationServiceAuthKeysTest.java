@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 
 import android.content.Context;
@@ -77,7 +78,9 @@ public class SshAuthenticationServiceAuthKeysTest {
 
         service = Robolectric.buildService(SshAuthenticationService.class).create().get();
         ApiPermissionHelper apiPermissionHelper = mock(ApiPermissionHelper.class);
-        when(apiPermissionHelper.isAllowedOrReturnIntent(any(Intent.class))).thenReturn(null);
+        when(apiPermissionHelper.checkPermission(any(Intent.class)))
+                .thenReturn(ApiPermissionHelper.PermissionResult.allowed());
+        when(apiPermissionHelper.getAllowedKeyIdsForCurrentCaller()).thenReturn(new HashSet<>());
         when(apiPermissionHelper.getCurrentCallingPackage()).thenReturn("test.package");
         setField(service, "mKeyRepository", keyRepository);
         setField(service, "mApiPermissionHelper", apiPermissionHelper);
