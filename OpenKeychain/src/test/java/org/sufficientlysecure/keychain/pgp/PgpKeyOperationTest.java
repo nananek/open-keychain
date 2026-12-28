@@ -860,6 +860,42 @@ public class PgpKeyOperationTest {
     }
 
     @Test
+    public void testRestrictedDivertToSecurityToken() throws Exception {
+        long keyId = KeyringTestingHelper.getSubkeyId(ring, 1);
+
+        { // a serial number must be 16 bytes long
+            resetBuilder();
+            builder.addOrReplaceSubkeyChange(
+                    SubkeyChange.createSecurityTokenSerialNo(keyId, new byte[8]));
+            assertModifyFailure("serial number of invalid length should fail",
+                    ring, builder.build(), CryptoInputParcel.createCryptoInputParcel(),
+                    LogType.MSG_MF_ERROR_DIVERT_SERIAL);
+        }
+
+        { // valid serial number is stored as dummy key IV
+            resetBuilder();
+            byte[] serial = new byte[] {
+                    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                    0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+            };
+            builder.addOrReplaceSubkeyChange(
+                    SubkeyChange.createSecurityTokenSerialNo(keyId, serial));
+            UncachedKeyRing modified = applyModificationWithChecks(builder.build(), ring, onlyA, onlyB,
+                    CryptoInputParcel.createCryptoInputParcel());
+
+            assertEquals("one extra packet in modified", 1, onlyB.size());
+            Packet p = new BCPGInputStream(new ByteArrayInputStream(onlyB.get(0).buf)).readPacket();
+            assertEquals("new packet should have GNU_DUMMY S2K type",
+                    S2K.GNU_DUMMY_S2K, ((SecretSubkeyPacket) p).getS2K().getType());
+            assertEquals("new packet should have GNU_DUMMY protection mode divert-to-card",
+                    S2K.GNU_PROTECTION_MODE_DIVERT_TO_CARD, ((SecretSubkeyPacket) p).getS2K().getProtectionMode());
+            Assert.assertArrayEquals("new packet should have serial as IV",
+                    serial, ((SecretSubkeyPacket) p).getIV());
+            Assert.assertNotNull("modified keyring must be returned", modified);
+        }
+    }
+
+    @Test
     public void testKeyToSecurityToken() throws Exception {
 
         // Special keyring for security token tests with 2048 bit RSA as a subkey

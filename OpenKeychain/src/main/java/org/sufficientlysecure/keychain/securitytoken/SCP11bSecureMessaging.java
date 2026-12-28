@@ -103,6 +103,12 @@ class SCP11bSecureMessaging implements SecureMessaging {
     private static KeyFactory ecdhFactory;
     private static CertificateFactory certFactory;
 
+    private enum CryptoPhase {
+        ESTABLISH,
+        ENCRYPT,
+        DECRYPT
+    }
+
     private SecretKey mSEnc;
     private SecretKey mSMac;
     private SecretKey mSRMac;
@@ -473,21 +479,80 @@ class SCP11bSecureMessaging implements SecureMessaging {
 
             return sm;
 
-        } catch (InvalidKeySpecException e) {
-            throw new SecureMessagingException("invalid key specification : " + e.getMessage());
-        } catch (NoSuchAlgorithmException e) {
-            throw new SecureMessagingException("unknown EC key algorithm : " + e.getMessage());
-        } catch (InvalidParameterSpecException e) {
-            throw new SecureMessagingException("invalid ECDH parameters : " + e.getMessage());
-        } catch (NoSuchProviderException e) {
-            throw  new SecureMessagingException("unknown provider " + PROVIDER);
-        } catch (InvalidAlgorithmParameterException e) {
-            throw  new SecureMessagingException("invalid algorithm parameters : " + e.getMessage());
-        } catch (InvalidKeyException e) {
-            throw  new SecureMessagingException("invalid key : " + e.getMessage());
-        } catch (IllegalArgumentException e) {
-            throw new SecureMessagingException("illegal argument (" + e.getMessage() + ")");
+        } catch (InvalidKeySpecException | NoSuchAlgorithmException | InvalidParameterSpecException
+                | NoSuchProviderException | InvalidAlgorithmParameterException | InvalidKeyException
+                | IllegalArgumentException e) {
+            throw translateCryptoException(e, CryptoPhase.ESTABLISH);
         }
+    }
+
+    private static SecureMessagingException translateCryptoException(Exception e, CryptoPhase phase) {
+        if (phase == CryptoPhase.ESTABLISH) {
+            if (e instanceof InvalidKeySpecException) {
+                return new SecureMessagingException("invalid key specification : " + e.getMessage());
+            }
+            if (e instanceof NoSuchAlgorithmException) {
+                return new SecureMessagingException("unknown EC key algorithm : " + e.getMessage());
+            }
+            if (e instanceof InvalidParameterSpecException) {
+                return new SecureMessagingException("invalid ECDH parameters : " + e.getMessage());
+            }
+            if (e instanceof NoSuchProviderException) {
+                return new SecureMessagingException("unknown provider " + PROVIDER);
+            }
+            if (e instanceof InvalidAlgorithmParameterException) {
+                return new SecureMessagingException("invalid algorithm parameters : " + e.getMessage());
+            }
+            if (e instanceof InvalidKeyException) {
+                return new SecureMessagingException("invalid key : " + e.getMessage());
+            }
+            if (e instanceof IllegalArgumentException) {
+                return new SecureMessagingException("illegal argument (" + e.getMessage() + ")");
+            }
+        } else {
+            if (e instanceof NoSuchAlgorithmException) {
+                return new SecureMessagingException("unavailable algorithm : " + e.getMessage());
+            }
+            if (e instanceof NoSuchProviderException) {
+                String providerError = phase == CryptoPhase.ENCRYPT
+                        ? "unavailable provider : " : "unknown provider : ";
+                return new SecureMessagingException(providerError + e.getMessage());
+            }
+            if (e instanceof NoSuchPaddingException) {
+                return new SecureMessagingException("unavailable padding algorithm : " + e.getMessage());
+            }
+            if (e instanceof InvalidKeyException) {
+                return new SecureMessagingException("invalid key : " + e.getMessage());
+            }
+            if (e instanceof InvalidAlgorithmParameterException || e instanceof BadPaddingException) {
+                return new SecureMessagingException("invalid IV : " + e.getMessage());
+            }
+            if (e instanceof IllegalBlockSizeException) {
+                return new SecureMessagingException("invalid block size : " + e.getMessage());
+            }
+        }
+        throw new AssertionError("Unexpected crypto exception", e);
+    }
+
+    private Cipher initCounterCipher(int mode, boolean responseDirection) throws NoSuchAlgorithmException,
+            NoSuchProviderException, NoSuchPaddingException, InvalidKeyException,
+            InvalidAlgorithmParameterException, BadPaddingException, IllegalBlockSizeException {
+        final Cipher cipher = Cipher.getInstance(SCP11_CIPHER_ALGO);
+
+        byte[] iv = new byte[AES_BLOCK_SIZE];
+        Arrays.fill(iv, (byte)0);
+        cipher.init(Cipher.ENCRYPT_MODE, mSEnc, new IvParameterSpec(iv));
+
+        if (responseDirection) {
+            iv[0] = (byte) 0x80;
+        }
+        iv[AES_BLOCK_SIZE - 2] = (byte)((mEncryptionCounter >> 8) & 0xff);
+        iv[AES_BLOCK_SIZE - 1] = (byte)(mEncryptionCounter & 0xff);
+
+        iv = cipher.doFinal(iv);
+        cipher.init(mode, mSEnc, new IvParameterSpec(iv));
+        Arrays.fill(iv, (byte)0);
+        return cipher;
     }
 
 
@@ -510,18 +575,7 @@ class SCP11bSecureMessaging implements SecureMessaging {
             byte[] data = apdu.getData();
 
             if (data.length > 0) {
-                final Cipher cipher = Cipher.getInstance(SCP11_CIPHER_ALGO);
-
-                byte[] iv = new byte[AES_BLOCK_SIZE];
-                Arrays.fill(iv, (byte)0);
-                cipher.init(Cipher.ENCRYPT_MODE, mSEnc, new IvParameterSpec(iv));
-
-                iv[AES_BLOCK_SIZE - 2] = (byte)((mEncryptionCounter >> 8) & 0xff);
-                iv[AES_BLOCK_SIZE - 1] = (byte)(mEncryptionCounter & 0xff);
-
-                iv = cipher.doFinal(iv);
-
-                cipher.init(Cipher.ENCRYPT_MODE, mSEnc, new IvParameterSpec(iv));
+                final Cipher cipher = initCounterCipher(Cipher.ENCRYPT_MODE, false);
 
                 final byte[] pdata = new byte[data.length + AES_BLOCK_SIZE - (data.length % AES_BLOCK_SIZE)];
                 System.arraycopy(data, 0, pdata, 0, data.length);
@@ -532,7 +586,6 @@ class SCP11bSecureMessaging implements SecureMessaging {
                 data = cipher.doFinal(pdata);
 
                 Arrays.fill(pdata, (byte)0);
-                Arrays.fill(iv, (byte)0);
             }
 
 
@@ -577,20 +630,10 @@ class SCP11bSecureMessaging implements SecureMessaging {
 
             return apdu;
 
-        } catch (NoSuchAlgorithmException e) {
-            throw new SecureMessagingException("unavailable algorithm : " + e.getMessage());
-        } catch (NoSuchProviderException e) {
-            throw new SecureMessagingException("unavailable provider : " + e.getMessage());
-        } catch (NoSuchPaddingException e) {
-            throw new SecureMessagingException("unavailable padding algorithm : " + e.getMessage());
-        } catch (InvalidKeyException e) {
-            throw new SecureMessagingException("invalid key : " + e.getMessage());
-        } catch (InvalidAlgorithmParameterException e) {
-            throw new SecureMessagingException("invalid IV : " + e.getMessage());
-        } catch (BadPaddingException e) {
-            throw new SecureMessagingException("invalid IV : " + e.getMessage());
-        } catch (IllegalBlockSizeException e) {
-            throw new SecureMessagingException("invalid block size : " + e.getMessage());
+        } catch (NoSuchAlgorithmException | NoSuchProviderException | NoSuchPaddingException
+                | InvalidKeyException | InvalidAlgorithmParameterException | BadPaddingException
+                | IllegalBlockSizeException e) {
+            throw translateCryptoException(e, CryptoPhase.ENCRYPT);
         }
     }
 
@@ -641,19 +684,7 @@ class SCP11bSecureMessaging implements SecureMessaging {
             }
 
             if (data.length > SCP11_MAC_LENGTH) {
-                final Cipher cipher = Cipher.getInstance(SCP11_CIPHER_ALGO);
-
-                byte[] iv = new byte[AES_BLOCK_SIZE];
-                Arrays.fill(iv,(byte)0);
-                cipher.init(Cipher.ENCRYPT_MODE, mSEnc, new IvParameterSpec(iv));
-
-                iv[0] = (byte) 0x80;
-                iv[AES_BLOCK_SIZE - 2] = (byte) ((mEncryptionCounter >> 8) & 0xff);
-                iv[AES_BLOCK_SIZE - 1] = (byte) (mEncryptionCounter & 0xff);
-
-                iv = cipher.doFinal(iv);
-
-                cipher.init(Cipher.DECRYPT_MODE, mSEnc, new IvParameterSpec(iv));
+                final Cipher cipher = initCounterCipher(Cipher.DECRYPT_MODE, true);
                 data = cipher.doFinal(data, 0, data.length - SCP11_MAC_LENGTH);
 
                 int i = data.length - 1;
@@ -681,20 +712,10 @@ class SCP11bSecureMessaging implements SecureMessaging {
 
             return apdu;
 
-        } catch (NoSuchAlgorithmException e) {
-            throw new SecureMessagingException("unavailable algorithm : " + e.getMessage());
-        } catch (NoSuchProviderException e) {
-            throw new SecureMessagingException("unknown provider : " + e.getMessage());
-        } catch (NoSuchPaddingException e) {
-            throw new SecureMessagingException("unavailable padding algorithm : " + e.getMessage());
-        } catch (InvalidKeyException e) {
-            throw new SecureMessagingException("invalid key : " + e.getMessage());
-        } catch (BadPaddingException e) {
-            throw new SecureMessagingException("invalid IV : " + e.getMessage());
-        } catch (InvalidAlgorithmParameterException e) {
-            throw new SecureMessagingException("invalid IV : " + e.getMessage());
-        } catch (IllegalBlockSizeException e) {
-            throw new SecureMessagingException("invalid block size : " + e.getMessage());
+        } catch (NoSuchAlgorithmException | NoSuchProviderException | NoSuchPaddingException
+                | InvalidKeyException | InvalidAlgorithmParameterException | BadPaddingException
+                | IllegalBlockSizeException e) {
+            throw translateCryptoException(e, CryptoPhase.DECRYPT);
         }
     }
 

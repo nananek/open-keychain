@@ -20,6 +20,7 @@ package org.sufficientlysecure.keychain.securitytoken.operations;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.function.Function;
 
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1Integer;
@@ -32,6 +33,7 @@ import org.sufficientlysecure.keychain.securitytoken.CommandApdu;
 import org.sufficientlysecure.keychain.securitytoken.EcKeyFormat;
 import org.sufficientlysecure.keychain.securitytoken.KeyFormat;
 import org.sufficientlysecure.keychain.securitytoken.OpenPgpCapabilities;
+import org.sufficientlysecure.keychain.securitytoken.OpenPgpCommandApduFactory;
 import org.sufficientlysecure.keychain.securitytoken.RsaKeyFormat;
 import org.sufficientlysecure.keychain.securitytoken.ResponseApdu;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenConnection;
@@ -161,6 +163,38 @@ public class SecurityTokenPsoSignTokenOp {
         }
     }
 
+    @FunctionalInterface
+    private interface PinVerifier {
+        void verify() throws IOException;
+    }
+
+    @FunctionalInterface
+    private interface CommandFactory {
+        CommandApdu create(OpenPgpCommandApduFactory factory, byte[] data);
+    }
+
+    private byte[] performSecurityOperation(byte[] hash, int hashAlgo,
+            PinVerifier pinVerifier,
+            Function<OpenPgpCapabilities, KeyFormat> keyFormatSelector,
+            CommandFactory commandFactory,
+            boolean invalidateSingleUsePw1) throws IOException {
+        pinVerifier.verify();
+
+        OpenPgpCapabilities openPgpCapabilities = connection.getOpenPgpCapabilities();
+        KeyFormat keyFormat = keyFormatSelector.apply(openPgpCapabilities);
+
+        byte[] data = prepareData(hash, hashAlgo, keyFormat);
+        CommandApdu command = commandFactory.create(connection.getCommandFactory(), data);
+        ResponseApdu response = connection.communicate(command);
+
+        if (invalidateSingleUsePw1) {
+            connection.invalidateSingleUsePw1();
+        }
+
+        SecurityTokenConnection.requireSuccess(response, "Failed to sign");
+        return encodeSignature(response.getData(), keyFormat);
+    }
+
     /**
      * Call COMPUTE DIGITAL SIGNATURE command and returns the MPI value
      *
@@ -168,22 +202,12 @@ public class SecurityTokenPsoSignTokenOp {
      * @return a big integer representing the MPI for the given hash
      */
     public byte[] calculateSignature(byte[] hash, int hashAlgo) throws IOException {
-        connection.verifyPinForSignature();
-
-        OpenPgpCapabilities openPgpCapabilities = connection.getOpenPgpCapabilities();
-        KeyFormat signKeyFormat = openPgpCapabilities.getSignKeyFormat();
-
-        byte[] data = prepareData(hash, hashAlgo, signKeyFormat);
-
         // Command APDU for PERFORM SECURITY OPERATION: COMPUTE DIGITAL SIGNATURE (page 37)
-        CommandApdu command = connection.getCommandFactory().createComputeDigitalSignatureCommand(data);
-        ResponseApdu response = connection.communicate(command);
-
-        connection.invalidateSingleUsePw1();
-
-        SecurityTokenConnection.requireSuccess(response, "Failed to sign");
-
-        return encodeSignature(response.getData(), signKeyFormat);
+        return performSecurityOperation(hash, hashAlgo,
+                connection::verifyPinForSignature,
+                OpenPgpCapabilities::getSignKeyFormat,
+                OpenPgpCommandApduFactory::createComputeDigitalSignatureCommand,
+                true);
     }
 
     /**
@@ -193,17 +217,11 @@ public class SecurityTokenPsoSignTokenOp {
      * @return a big integer representing the MPI for the given hash
      */
     public byte[] calculateAuthenticationSignature(byte[] hash, int hashAlgo) throws IOException {
-        connection.verifyPinForOther();
-
-        OpenPgpCapabilities openPgpCapabilities = connection.getOpenPgpCapabilities();
-        KeyFormat authKeyFormat = openPgpCapabilities.getAuthKeyFormat();
-
-        byte[] data = prepareData(hash, hashAlgo, authKeyFormat);
-
         // Command APDU for INTERNAL AUTHENTICATE (page 55)
-        CommandApdu command = connection.getCommandFactory().createInternalAuthCommand(data);
-        ResponseApdu response = connection.communicate(command);
-        SecurityTokenConnection.requireSuccess(response, "Failed to sign");
-        return encodeSignature(response.getData(), authKeyFormat);
+        return performSecurityOperation(hash, hashAlgo,
+                connection::verifyPinForOther,
+                OpenPgpCapabilities::getAuthKeyFormat,
+                OpenPgpCommandApduFactory::createInternalAuthCommand,
+                false);
     }
 }

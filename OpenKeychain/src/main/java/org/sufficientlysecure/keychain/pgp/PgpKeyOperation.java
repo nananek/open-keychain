@@ -860,7 +860,11 @@ public class PgpKeyOperation {
                 if (change.getDummyStrip()) {
                     // IT'S DANGEROUS~
                     // no really, it is. this operation irrevocably removes the private key data from the key
-                    sKey = PGPSecretKey.constructGnuDummyKey(sKey.getPublicKey());
+                    PGPSecretKey replacement = createStrippedOrDivertedSubkey(sKey, change, log, indent);
+                    if (replacement == null) {
+                        return new PgpEditKeyResult(PgpEditKeyResult.RESULT_ERROR, log, null);
+                    }
+                    sKey = replacement;
                     sKR = PGPSecretKeyRing.insertSecretKey(sKR, sKey);
                 } else if (change.getMoveKeyToSecurityToken()) {
                     if (checkSecurityTokenCompatibility(sKey, log, indent + 1)) {
@@ -873,15 +877,11 @@ public class PgpKeyOperation {
                     }
                 } else if (change.getSecurityTokenSerialNo() != null) {
                     // NOTE: Does this code get executed? Or always handled in internalRestricted?
-                    if (change.getSecurityTokenSerialNo().length != 16) {
-                        log.add(LogType.MSG_MF_ERROR_DIVERT_SERIAL,
-                                indent + 1, KeyFormattingUtils.convertKeyIdToHex(change.getSubKeyId()));
+                    PGPSecretKey replacement = createStrippedOrDivertedSubkey(sKey, change, log, indent);
+                    if (replacement == null) {
                         return new PgpEditKeyResult(PgpEditKeyResult.RESULT_ERROR, log, null);
                     }
-                    log.add(LogType.MSG_MF_KEYTOCARD_FINISH, indent + 1,
-                            KeyFormattingUtils.convertKeyIdToHex(change.getSubKeyId()),
-                            Hex.toHexString(change.getSecurityTokenSerialNo(), 8, 6));
-                    sKey = PGPSecretKey.constructGnuDummyKey(sKey.getPublicKey(), change.getSecurityTokenSerialNo());
+                    sKey = replacement;
                     sKR = PGPSecretKeyRing.insertSecretKey(sKR, sKey);
                 }
 
@@ -1217,23 +1217,14 @@ public class PgpKeyOperation {
                 return new PgpEditKeyResult(PgpEditKeyResult.RESULT_ERROR, log, null);
             }
 
+            // Restricted mode permits only strip and serial diversion; moveKeyToSecurityToken is
+            // rejected earlier by isParcelRestrictedOnly.
             if (change.getDummyStrip() || change.getSecurityTokenSerialNo() != null) {
-                // IT'S DANGEROUS~
-                // no really, it is. this operation irrevocably removes the private key data from the key
-                if (change.getDummyStrip()) {
-                    sKey = PGPSecretKey.constructGnuDummyKey(sKey.getPublicKey());
-                } else {
-                    // the serial number must be 16 bytes in length
-                    if (change.getSecurityTokenSerialNo().length != 16) {
-                        log.add(LogType.MSG_MF_ERROR_DIVERT_SERIAL,
-                                indent + 1, KeyFormattingUtils.convertKeyIdToHex(change.getSubKeyId()));
-                        return new PgpEditKeyResult(PgpEditKeyResult.RESULT_ERROR, log, null);
-                    }
-                    log.add(LogType.MSG_MF_KEYTOCARD_FINISH, indent + 1,
-                            KeyFormattingUtils.convertKeyIdToHex(change.getSubKeyId()),
-                            Hex.toHexString(change.getSecurityTokenSerialNo(), 8, 6));
-                    sKey = PGPSecretKey.constructGnuDummyKey(sKey.getPublicKey(), change.getSecurityTokenSerialNo());
+                PGPSecretKey replacement = createStrippedOrDivertedSubkey(sKey, change, log, indent);
+                if (replacement == null) {
+                    return new PgpEditKeyResult(PgpEditKeyResult.RESULT_ERROR, log, null);
                 }
+                sKey = replacement;
                 sKR = PGPSecretKeyRing.insertSecretKey(sKR, sKey);
             }
 
@@ -1244,6 +1235,29 @@ public class PgpKeyOperation {
         log.add(LogType.MSG_MF_SUCCESS, indent);
         return new PgpEditKeyResult(OperationResult.RESULT_OK, log, new UncachedKeyRing(sKR));
 
+    }
+
+    /**
+     * Replaces a subkey with a GNU dummy key, either stripped or diverted to a security token.
+     * Returns null after logging MSG_MF_ERROR_DIVERT_SERIAL when a serial number has an invalid length.
+     */
+    @Nullable
+    private static PGPSecretKey createStrippedOrDivertedSubkey(PGPSecretKey sKey,
+            SaveKeyringParcel.SubkeyChange change, OperationLog log, int indent) {
+        if (change.getDummyStrip()) {
+            return PGPSecretKey.constructGnuDummyKey(sKey.getPublicKey());
+        }
+
+        byte[] serialNumber = change.getSecurityTokenSerialNo();
+        if (serialNumber.length != 16) {
+            log.add(LogType.MSG_MF_ERROR_DIVERT_SERIAL,
+                    indent + 1, KeyFormattingUtils.convertKeyIdToHex(change.getSubKeyId()));
+            return null;
+        }
+        log.add(LogType.MSG_MF_KEYTOCARD_FINISH, indent + 1,
+                KeyFormattingUtils.convertKeyIdToHex(change.getSubKeyId()),
+                Hex.toHexString(serialNumber, 8, 6));
+        return PGPSecretKey.constructGnuDummyKey(sKey.getPublicKey(), serialNumber);
     }
 
 
