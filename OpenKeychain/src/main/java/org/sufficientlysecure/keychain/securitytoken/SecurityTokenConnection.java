@@ -89,6 +89,22 @@ public class SecurityTokenConnection {
         sCachedInstance = null;
     }
 
+    public static ResponseApdu requireSuccess(ResponseApdu response, String message)
+            throws CardException {
+        if (!response.isSuccess()) {
+            throw new CardException(message, response.getSw());
+        }
+        return response;
+    }
+
+    public static <E extends Exception> ResponseApdu requireSuccess(ResponseApdu response,
+            String message, java.util.function.Function<String, E> exceptionFactory) throws E {
+        if (!response.isSuccess()) {
+            throw exceptionFactory.apply(message);
+        }
+        return response;
+    }
+
     public void updateCachedPin(@Nullable Passphrase pin) {
         if (Objects.equals(cachedPin, pin)) {
             return;
@@ -160,10 +176,7 @@ public class SecurityTokenConnection {
 
             CommandApdu select = commandFactory.createSelectFileOpenPgpCommand();
             ResponseApdu response = communicate(select);  // activate connection
-
-            if (!response.isSuccess()) {
-                throw new CardException("Initialization failed!", response.getSw());
-            }
+            requireSuccess(response, "Initialization failed!");
 
             refreshConnectionCapabilities();
 
@@ -373,9 +386,7 @@ public class SecurityTokenConnection {
         // see page 18 of [0]
         CommandApdu getKdfDoCommand = commandFactory.createGetDataCommand(0x00, 0xf9);
         ResponseApdu kdfDoResponse = communicate(getKdfDoCommand);
-        if (!kdfDoResponse.isSuccess()) {
-            throw new CardException("Couldn't get KDF.DO!", kdfDoResponse.getSw());
-        }
+        requireSuccess(kdfDoResponse, "Couldn't get KDF.DO!");
         byte[] kdfDo = kdfDoResponse.getData();
 
         // empty KDF-DO means plain UTF-8 password is being used
@@ -389,80 +400,65 @@ public class SecurityTokenConnection {
         return this.kdfParameters;
     }
 
+    private interface PinVerifyCommandFactory {
+        CommandApdu create(byte[] pin);
+    }
+
+    private void verifyPin(@Nullable Passphrase pin, KdfParameters.PasswordType passwordType,
+            PinVerifyCommandFactory verifyCommandFactory, Runnable onVerified) throws IOException {
+        if (pin == null) {
+            throw new IllegalStateException("Connection not initialized with Pin!");
+        }
+
+        byte[] pinBytes = pin.toStringUnsafe().getBytes();
+        byte[] transformedPin = null;
+        try {
+            transformedPin = calculateKdfIfNecessary(pinBytes, passwordType);
+            CommandApdu verifyCommand = verifyCommandFactory.create(transformedPin);
+
+            // delete secrets from memory
+            Arrays.fill(pinBytes, (byte) 0);
+            Arrays.fill(transformedPin, (byte) 0);
+
+            ResponseApdu response = communicate(verifyCommand);
+            requireSuccess(response, "Bad PIN!");
+            onVerified.run();
+        } finally {
+            Arrays.fill(pinBytes, (byte) 0);
+            if (transformedPin != null) {
+                Arrays.fill(transformedPin, (byte) 0);
+            }
+        }
+    }
+
     public void verifyPinForSignature() throws IOException {
         if (isPw1ValidatedForSignature) {
             return;
         }
-        if (cachedPin == null) {
-            throw new IllegalStateException("Connection not initialized with Pin!");
-        }
-
-        byte[] pin = cachedPin.toStringUnsafe().getBytes();
-
-        byte[] transformedPin = this.calculateKdfIfNecessary(pin, KdfParameters.PasswordType.PW1);
-
-        CommandApdu verifyPw1ForSignatureCommand = commandFactory.createVerifyPw1ForSignatureCommand(transformedPin);
-
-        // delete secrets from memory
-        Arrays.fill(pin, (byte) 0);
-        Arrays.fill(transformedPin, (byte) 0);
-
-        ResponseApdu response = communicate(verifyPw1ForSignatureCommand);
-        if (!response.isSuccess()) {
-            throw new CardException("Bad PIN!", response.getSw());
-        }
-
-        isPw1ValidatedForSignature = true;
-        isPw1PinVerified = true;
+        verifyPin(cachedPin, KdfParameters.PasswordType.PW1,
+                commandFactory::createVerifyPw1ForSignatureCommand, () -> {
+                    isPw1ValidatedForSignature = true;
+                    isPw1PinVerified = true;
+                });
     }
 
     public void verifyPinForOther() throws IOException {
         if (isPw1ValidatedForOther) {
             return;
         }
-        if (cachedPin == null) {
-            throw new IllegalStateException("Connection not initialized with Pin!");
-        }
-
-        byte[] pin = cachedPin.toStringUnsafe().getBytes();
-
-        byte[] transformedPin = this.calculateKdfIfNecessary(pin, KdfParameters.PasswordType.PW1);
-
-        CommandApdu verifyPw1ForOtherCommand = commandFactory.createVerifyPw1ForOtherCommand(transformedPin);
-
-        // delete secrets from memory
-        Arrays.fill(pin, (byte) 0);
-        Arrays.fill(transformedPin, (byte) 0);
-
-        ResponseApdu response = communicate(verifyPw1ForOtherCommand);
-        if (!response.isSuccess()) {
-            throw new CardException("Bad PIN!", response.getSw());
-        }
-
-        isPw1ValidatedForOther = true;
-        isPw1PinVerified = true;
+        verifyPin(cachedPin, KdfParameters.PasswordType.PW1,
+                commandFactory::createVerifyPw1ForOtherCommand, () -> {
+                    isPw1ValidatedForOther = true;
+                    isPw1PinVerified = true;
+                });
     }
 
     public void verifyAdminPin(Passphrase adminPin) throws IOException {
         if (isPw3Validated) {
             return;
         }
-
-        byte[] pin = adminPin.toStringUnsafe().getBytes();
-        byte[] transformedPin = this.calculateKdfIfNecessary(pin, KdfParameters.PasswordType.PW3);
-
-        CommandApdu verifyPw3Command = commandFactory.createVerifyPw3Command(transformedPin);
-
-        // delete secrets from memory
-        Arrays.fill(pin, (byte) 0);
-        Arrays.fill(transformedPin, (byte) 0);
-
-        ResponseApdu response = communicate(verifyPw3Command);
-        if (!response.isSuccess()) {
-            throw new CardException("Bad PIN!", response.getSw());
-        }
-
-        isPw3Validated = true;
+        verifyPin(adminPin, KdfParameters.PasswordType.PW3,
+                commandFactory::createVerifyPw3Command, () -> isPw3Validated = true);
     }
 
     public void invalidateSingleUsePw1() {
@@ -479,9 +475,7 @@ public class SecurityTokenConnection {
 
     private byte[] readData(int p1, int p2) throws IOException {
         ResponseApdu response = communicate(commandFactory.createGetDataCommand(p1, p2));
-        if (!response.isSuccess()) {
-            throw new CardException("Failed to get pw status bytes", response.getSw());
-        }
+        requireSuccess(response, "Failed to get pw status bytes");
         return response.getData();
     }
 

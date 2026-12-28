@@ -38,6 +38,7 @@ import org.sufficientlysecure.keychain.securitytoken.KeyFormat;
 import org.sufficientlysecure.keychain.securitytoken.ResponseApdu;
 import org.sufficientlysecure.keychain.securitytoken.RsaKeyFormat;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenConnection;
+import org.sufficientlysecure.keychain.securitytoken.SecurityTokenUtils;
 
 import java.io.IOException;
 import java.security.InvalidKeyException;
@@ -93,10 +94,8 @@ public class PsoDecryptTokenOp {
 
         CommandApdu command = connection.getCommandFactory().createDecipherCommand(psoDecipherPayload, mpiLength);
         ResponseApdu response = connection.communicate(command);
-
-        if (!response.isSuccess()) {
-            throw new CardException("Deciphering with Security token failed on receive", response.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response,
+                "Deciphering with Security token failed on receive");
 
         return response.getData();
     }
@@ -121,35 +120,19 @@ public class PsoDecryptTokenOp {
 
         byte[] psoDecipherPayload = getEcDecipherPayload(eckf, encryptedPoint);
 
-        byte[] dataLen;
-        if (psoDecipherPayload.length < 128) {
-            dataLen = new byte[]{(byte) psoDecipherPayload.length};
-        } else {
-            dataLen = new byte[]{(byte) 0x81, (byte) psoDecipherPayload.length};
-        }
-        psoDecipherPayload = Arrays.concatenate(DECIPHER_EXTERNAL_PUBLIC_KEY, dataLen, psoDecipherPayload);
-
-        if (psoDecipherPayload.length < 128) {
-            dataLen = new byte[]{(byte) psoDecipherPayload.length};
-        } else {
-            dataLen = new byte[]{(byte) 0x81, (byte) psoDecipherPayload.length};
-        }
-        psoDecipherPayload = Arrays.concatenate(DECIPHER_PUBLIC_KEY_DO, dataLen, psoDecipherPayload);
-
-        if (psoDecipherPayload.length < 128) {
-            dataLen = new byte[]{(byte) psoDecipherPayload.length};
-        } else {
-            dataLen = new byte[]{(byte) 0x81, (byte) psoDecipherPayload.length};
-        }
-        psoDecipherPayload = Arrays.concatenate(DECIPHER_CIPHER_DO, dataLen, psoDecipherPayload);
+        // PSO:ECDH payload nesting only uses short or one-byte long-form lengths.
+        psoDecipherPayload = Arrays.concatenate(DECIPHER_EXTERNAL_PUBLIC_KEY,
+                SecurityTokenUtils.encodeLength(psoDecipherPayload.length, 0xFF), psoDecipherPayload);
+        psoDecipherPayload = Arrays.concatenate(DECIPHER_PUBLIC_KEY_DO,
+                SecurityTokenUtils.encodeLength(psoDecipherPayload.length, 0xFF), psoDecipherPayload);
+        psoDecipherPayload = Arrays.concatenate(DECIPHER_CIPHER_DO,
+                SecurityTokenUtils.encodeLength(psoDecipherPayload.length, 0xFF), psoDecipherPayload);
 
         CommandApdu command = connection.getCommandFactory().createDecipherCommand(
                 psoDecipherPayload, encryptedPoint.length);
         ResponseApdu response = connection.communicate(command);
-
-        if (!response.isSuccess()) {
-            throw new CardException("Deciphering with Security token failed on receive", response.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response,
+                "Deciphering with Security token failed on receive");
 
         /* From 3.x OpenPGP card specification :
            In case of ECDH the card supports a partial decrypt only.

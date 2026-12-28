@@ -20,7 +20,6 @@ package org.sufficientlysecure.keychain.securitytoken.operations;
 
 import java.io.IOException;
 
-import org.sufficientlysecure.keychain.securitytoken.CardException;
 import org.sufficientlysecure.keychain.securitytoken.CommandApdu;
 import org.sufficientlysecure.keychain.securitytoken.ResponseApdu;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenConnection;
@@ -64,10 +63,7 @@ public class ModifyPinTokenOp {
 
         CommandApdu changePin = connection.getCommandFactory().createResetPw1Command(newPin);
         ResponseApdu response = connection.communicate(changePin);
-
-        if (!response.isSuccess()) {
-            throw new CardException("Failed to change PIN", response.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response, "Failed to change PIN");
         connection.clearCachedTokenPin();
     }
 
@@ -89,8 +85,6 @@ public class ModifyPinTokenOp {
 
         connection.invalidatePw3();
 
-        if (!response.isSuccess()) {
-            throw new CardException("Failed to change PIN", response.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response, "Failed to change PIN");
     }
 }

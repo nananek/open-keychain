@@ -58,9 +58,7 @@ public class ResetAndWipeTokenOp {
 
         CommandApdu reactivate2 = connection.getCommandFactory().createReactivate2Command();
         ResponseApdu response2 = connection.communicate(reactivate2);
-        if (!response2.isSuccess()) {
-            throw new CardException("Reactivating failed!", response2.getSw());
-        }
+        SecurityTokenConnection.requireSuccess(response2, "Reactivating failed!");
 
         connection.clearCachedTokenPin();
         connection.refreshConnectionCapabilities();

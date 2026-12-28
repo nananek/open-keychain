@@ -33,7 +33,13 @@ import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo.TokenType
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
+import java.security.interfaces.ECPrivateKey;
+import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.spec.ECField;
+import java.security.spec.ECParameterSpec;
+import java.security.spec.ECPoint;
+import java.security.spec.EllipticCurve;
 
 
 @RunWith(KeychainTestRunner.class)
@@ -249,4 +255,85 @@ nitrokey pro
 4f10d2760001240102010005000038a100005f520a0031c573c001400590007381b7c00a7c000800080008000800c106010800002000c206010800002000c306010800002000c40700202020030003c53c5dcf5fc947201ef20636c448131e71ffecf7cbf7d3ed4826257b1340c5aedd2b15530eecf173fa890859306d64641ab01be054c3d6795052cedc3c38c63c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000cd0c5741eec65741eec65741eec6
 0031c573c00140059000
      */
+
+    @Test
+    public void testEncodeLengthWithBoundaries() throws Exception {
+        Assert.assertArrayEquals(new byte[]{0x7f},
+                SecurityTokenUtils.encodeLength(127, 0xff));
+        Assert.assertArrayEquals(new byte[]{(byte) 0x81, (byte) 0x80},
+                SecurityTokenUtils.encodeLength(128, 0xff));
+        Assert.assertArrayEquals(new byte[]{(byte) 0x81, (byte) 0xff},
+                SecurityTokenUtils.encodeLength(255, 0xff));
+        try {
+            SecurityTokenUtils.encodeLength(256, 0xff);
+            Assert.fail("maximum single-byte long form limit should be enforced");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+
+        Assert.assertArrayEquals(new byte[]{(byte) 0x82, (byte) 0xff, (byte) 0xff},
+                SecurityTokenUtils.encodeLength(65535, 0xffff));
+        try {
+            SecurityTokenUtils.encodeLength(65536, 0xffff);
+            Assert.fail("two-byte long form limit should be enforced");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+    }
+
+    @Test
+    public void testPrivateKeyTemplateEC() throws Exception {
+        ECPrivateKey privateKey = mock(ECPrivateKey.class);
+        ECPublicKey publicKey = mock(ECPublicKey.class);
+        ECParameterSpec params = mock(ECParameterSpec.class);
+        EllipticCurve curve = mock(EllipticCurve.class);
+        ECField field = mock(ECField.class);
+        ECPoint point = mock(ECPoint.class);
+
+        when(privateKey.getS()).thenReturn(new BigInteger("112233", 16));
+        when(publicKey.getParams()).thenReturn(params);
+        when(params.getCurve()).thenReturn(curve);
+        when(curve.getField()).thenReturn(field);
+        when(field.getFieldSize()).thenReturn(256);
+        when(publicKey.getW()).thenReturn(point);
+        when(point.getAffineX()).thenReturn(new BigInteger("4455", 16));
+        when(point.getAffineY()).thenReturn(new BigInteger("6677", 16));
+
+        byte[] expected = expectedEcTemplate(
+                fixed32(0x112233), fixed32(0x4455), fixed32(0x6677));
+
+        Assert.assertArrayEquals(expected,
+                SecurityTokenUtils.createECPrivKeyTemplate(privateKey, publicKey, KeyType.AUTH,
+                        EcKeyFormat.getInstance(org.bouncycastle.bcpg.PublicKeyAlgorithmTags.ECDSA,
+                                EcObjectIdentifiers.NIST_P_256, true)));
+    }
+
+    private static byte[] expectedEcTemplate(byte[] s, byte[] x, byte[] y) throws Exception {
+        byte[] template = new byte[]{(byte) 0x92, 0x20, (byte) 0x99, 0x41};
+        byte[] data = new byte[1 + 32 * 3];
+        System.arraycopy(s, 0, data, 0, 32);
+        data[32] = 0x04;
+        System.arraycopy(x, 0, data, 33, 32);
+        System.arraycopy(y, 0, data, 65, 32);
+
+        ByteArrayOutputStream inner = new ByteArrayOutputStream();
+        inner.write(KeyType.AUTH.getSlot());
+        inner.write(0);
+        inner.write(Hex.decode("7F4804"));
+        inner.write(template);
+        inner.write(Hex.decode("5F4861"));
+        inner.write(data);
+
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        result.write(Hex.decode("4D6D"));
+        result.write(inner.toByteArray());
+        return result.toByteArray();
+    }
+
+    private static byte[] fixed32(int value) {
+        byte[] result = new byte[32];
+        byte[] raw = BigInteger.valueOf(value).toByteArray();
+        System.arraycopy(raw, 0, result, 32 - raw.length, raw.length);
+        return result;
+    }
 }
