@@ -89,7 +89,13 @@ public class CryptoInputParcelCacheService extends Service {
             this.packageName = packageName;
             this.uid = uid;
             this.action = action;
-            this.keyIds = keyIds == null ? null : keyIds.clone();
+            if (keyIds != null) {
+                // Normalize order so key sets produce the same binding regardless of caller order.
+                this.keyIds = keyIds.clone();
+                Arrays.sort(this.keyIds);
+            } else {
+                this.keyIds = null;
+            }
             this.backupSecret = backupSecret;
         }
 
@@ -106,14 +112,14 @@ public class CryptoInputParcelCacheService extends Service {
             return Arrays.equals(keyIds, other.keyIds);
         }
 
-        private static boolean matches(@Nullable Binding first, @Nullable Binding second) {
+        static boolean matches(@Nullable Binding first, @Nullable Binding second) {
             if (first == null || second == null) {
                 return first == second;
             }
             return first.matches(second);
         }
 
-        private void writeToIntent(Intent intent) {
+        public void writeToIntent(Intent intent) {
             intent.putExtra(EXTRA_BINDING_PACKAGE, packageName);
             intent.putExtra(EXTRA_BINDING_UID, uid);
             intent.putExtra(EXTRA_BINDING_ACTION, action);
@@ -122,7 +128,7 @@ public class CryptoInputParcelCacheService extends Service {
         }
 
         @Nullable
-        private static Binding readFromIntent(Intent intent) {
+        public static Binding readFromIntent(Intent intent) {
             if (!intent.hasExtra(EXTRA_BINDING_PACKAGE)) {
                 return null;
             }

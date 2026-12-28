@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 
 import android.app.PendingIntent;
@@ -81,6 +82,7 @@ import org.sufficientlysecure.keychain.remote.OpenPgpServiceKeyIdExtractor.KeyId
 import org.sufficientlysecure.keychain.service.BackupKeyringParcel;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
+import org.sufficientlysecure.keychain.ui.util.KeyFormattingUtils;
 import org.sufficientlysecure.keychain.util.InputData;
 import org.sufficientlysecure.keychain.util.Numeric9x4PassphraseUtil;
 import org.sufficientlysecure.keychain.util.Passphrase;
@@ -158,8 +160,14 @@ public class OpenPgpService extends Service {
             long inputLength = inputStream.available();
             InputData inputData = new InputData(inputStream, inputLength);
 
+            String callingPackage = mApiPermissionHelper.getCurrentCallingPackage();
+            int callingUid = Binder.getCallingUid();
+            String action = data.getAction();
+            long[] keyIds = new long[] { signKeyId };
+            CryptoInputParcelCacheService.Binding binding = new CryptoInputParcelCacheService.Binding(
+                    callingPackage, callingUid, action, keyIds, false);
             CryptoInputParcel inputParcel =
-                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, true);
+                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, true, binding);
 
             // execute PGP operation!
             PgpSignEncryptOperation pse = new PgpSignEncryptOperation(this, mKeyRepository, null);
@@ -168,7 +176,8 @@ public class OpenPgpService extends Service {
             if (pgpResult.isPending()) {
                 RequiredInputParcel requiredInput = pgpResult.getRequiredInputParcel();
                 PendingIntent pIntent = mApiPendingIntentFactory.requiredInputPi(data,
-                        requiredInput, pgpResult.mCryptoInputParcel);
+                        requiredInput, pgpResult.mCryptoInputParcel,
+                        callingPackage, callingUid, action, keyIds);
 
                 // return PendingIntent to be executed by client
                 Intent result = new Intent();
@@ -265,8 +274,14 @@ public class OpenPgpService extends Service {
             pgpData.setEncryptionMasterKeyIds(keyIdResult.getKeyIds());
             pgpData.setAllowedSigningKeyIds(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller());
 
+            String callingPackage = mApiPermissionHelper.getCurrentCallingPackage();
+            int callingUid = Binder.getCallingUid();
+            String action = data.getAction();
+            long[] keyIds = keyIdResult.getKeyIds();
+            CryptoInputParcelCacheService.Binding binding = new CryptoInputParcelCacheService.Binding(
+                    callingPackage, callingUid, action, keyIds, false);
             CryptoInputParcel inputParcel =
-                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, true);
+                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, true, binding);
 
             // TODO this is not correct!
             long inputLength = inputStream.available();
@@ -279,7 +294,8 @@ public class OpenPgpService extends Service {
             if (pgpResult.isPending()) {
                 RequiredInputParcel requiredInput = pgpResult.getRequiredInputParcel();
                 PendingIntent pIntent = mApiPendingIntentFactory.requiredInputPi(data,
-                        requiredInput, pgpResult.mCryptoInputParcel);
+                        requiredInput, pgpResult.mCryptoInputParcel,
+                        callingPackage, callingUid, action, keyIds);
 
                 // return PendingIntent to be executed by client
                 Intent result = new Intent();
@@ -363,8 +379,15 @@ public class OpenPgpService extends Service {
 
             int targetApiVersion = data.getIntExtra(OpenPgpApi.EXTRA_API_VERSION, -1);
 
+            HashSet<Long> allowedKeyIds = mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller();
+            String callingPackage = mApiPermissionHelper.getCurrentCallingPackage();
+            int callingUid = Binder.getCallingUid();
+            String action = data.getAction();
+            long[] keyIds = KeyFormattingUtils.getUnboxedLongArray(allowedKeyIds);
+            CryptoInputParcelCacheService.Binding binding = new CryptoInputParcelCacheService.Binding(
+                    callingPackage, callingUid, action, keyIds, false);
             CryptoInputParcel cryptoInput =
-                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, false);
+                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, false, binding);
             cryptoInput = CryptoInputHelper.applyDecryptionResult(data, cryptoInput);
 
             byte[] detachedSignature = data.getByteArrayExtra(OpenPgpApi.EXTRA_DETACHED_SIGNATURE);
@@ -381,7 +404,7 @@ public class OpenPgpService extends Service {
             // no support for symmetric encryption
             PgpDecryptVerifyInputParcel input = PgpDecryptVerifyInputParcel.builder()
                     .setAllowSymmetricDecryption(false)
-                    .setAllowedKeyIds(new ArrayList<>(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller()))
+                    .setAllowedKeyIds(new ArrayList<>(allowedKeyIds))
                     .setDecryptMetadataOnly(decryptMetadataOnly)
                     .setDetachedSignature(detachedSignature)
                     .setSenderAddress(senderAddress)
@@ -393,7 +416,8 @@ public class OpenPgpService extends Service {
                 // prepare and return PendingIntent to be executed by client
                 RequiredInputParcel requiredInput = pgpResult.getRequiredInputParcel();
                 PendingIntent pIntent = mApiPendingIntentFactory.requiredInputPi(data,
-                        requiredInput, pgpResult.mCryptoInputParcel);
+                        requiredInput, pgpResult.mCryptoInputParcel,
+                        callingPackage, callingUid, action, keyIds);
 
                 Intent result = new Intent();
                 result.putExtra(OpenPgpApi.RESULT_INTENT, pIntent);
