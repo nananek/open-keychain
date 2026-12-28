@@ -158,15 +158,8 @@ public class OpenPgpService extends Service {
             long inputLength = inputStream.available();
             InputData inputData = new InputData(inputStream, inputLength);
 
-            CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(this, data);
-            if (inputParcel == null) {
-                inputParcel = CryptoInputParcel.createCryptoInputParcel(new Date());
-            }
-            // override passphrase in input parcel if given by API call
-            if (data.hasExtra(OpenPgpApi.EXTRA_PASSPHRASE)) {
-                inputParcel = inputParcel.withPassphrase(
-                        new Passphrase(data.getCharArrayExtra(OpenPgpApi.EXTRA_PASSPHRASE)), null);
-            }
+            CryptoInputParcel inputParcel =
+                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, true);
 
             // execute PGP operation!
             PgpSignEncryptOperation pse = new PgpSignEncryptOperation(this, mKeyRepository, null);
@@ -272,15 +265,8 @@ public class OpenPgpService extends Service {
             pgpData.setEncryptionMasterKeyIds(keyIdResult.getKeyIds());
             pgpData.setAllowedSigningKeyIds(mApiPermissionHelper.getAllowedKeyIdsForCurrentCaller());
 
-            CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(this, data);
-            if (inputParcel == null) {
-                inputParcel = CryptoInputParcel.createCryptoInputParcel(new Date());
-            }
-            // override passphrase in input parcel if given by API call
-            if (data.hasExtra(OpenPgpApi.EXTRA_PASSPHRASE)) {
-                inputParcel = inputParcel.withPassphrase(
-                        new Passphrase(data.getCharArrayExtra(OpenPgpApi.EXTRA_PASSPHRASE)), null);
-            }
+            CryptoInputParcel inputParcel =
+                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, true);
 
             // TODO this is not correct!
             long inputLength = inputStream.available();
@@ -377,22 +363,9 @@ public class OpenPgpService extends Service {
 
             int targetApiVersion = data.getIntExtra(OpenPgpApi.EXTRA_API_VERSION, -1);
 
-            CryptoInputParcel cryptoInput = CryptoInputParcelCacheService.getCryptoInputParcel(this, data);
-            if (cryptoInput == null) {
-                cryptoInput = CryptoInputParcel.createCryptoInputParcel();
-            }
-            // override passphrase in input parcel if given by API call
-            if (data.hasExtra(OpenPgpApi.EXTRA_PASSPHRASE)) {
-                cryptoInput = cryptoInput.withPassphrase(
-                        new Passphrase(data.getCharArrayExtra(OpenPgpApi.EXTRA_PASSPHRASE)), null);
-            }
-            if (data.hasExtra(OpenPgpApi.EXTRA_DECRYPTION_RESULT)) {
-                OpenPgpDecryptionResult decryptionResult = data.getParcelableExtra(OpenPgpApi.EXTRA_DECRYPTION_RESULT);
-                if (decryptionResult != null && decryptionResult.hasDecryptedSessionKey()) {
-                    cryptoInput = cryptoInput.withCryptoData(
-                            decryptionResult.getSessionKey(), decryptionResult.getDecryptedSessionKey());
-                }
-            }
+            CryptoInputParcel cryptoInput =
+                    CryptoInputHelper.getCryptoInputParcelForApiCall(this, data, false);
+            cryptoInput = CryptoInputHelper.applyDecryptionResult(data, cryptoInput);
 
             byte[] detachedSignature = data.getByteArrayExtra(OpenPgpApi.EXTRA_DETACHED_SIGNATURE);
             String senderAddress = data.getStringExtra(OpenPgpApi.EXTRA_SENDER_ADDRESS);
