@@ -411,7 +411,9 @@ public class PassphraseCacheService extends Service {
             filter.addAction(BROADCAST_ACTION_TOKEN_PIN_CACHE_SERVICE);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
             if (VERSION.SDK_INT >= VERSION_CODES.TIRAMISU) {
-                registerReceiver(mIntentReceiver, filter, RECEIVER_EXPORTED);
+                // Timeout broadcasts are package-scoped to this app; ACTION_SCREEN_OFF is a
+                // system broadcast. The receiver itself does not need to be exported.
+                registerReceiver(mIntentReceiver, filter, RECEIVER_NOT_EXPORTED);
             } else {
                 registerReceiver(mIntentReceiver, filter);
             }
@@ -423,6 +425,7 @@ public class PassphraseCacheService extends Service {
      */
     private static PendingIntent buildIntent(Context context, long referenceKeyId) {
         Intent intent = new Intent(BROADCAST_ACTION_PASSPHRASE_CACHE_SERVICE);
+        intent.setPackage(context.getPackageName());
         intent.putExtra(EXTRA_KEY_ID, referenceKeyId);
         // request code should be unique for each PendingIntent, thus keyId is used
         return PendingIntent.getBroadcast(context, (int) referenceKeyId, intent,
@@ -431,6 +434,7 @@ public class PassphraseCacheService extends Service {
 
     private static PendingIntent buildTokenPinIntent(Context context, String tokenAidKey) {
         Intent intent = new Intent(BROADCAST_ACTION_TOKEN_PIN_CACHE_SERVICE);
+        intent.setPackage(context.getPackageName());
         intent.putExtra(EXTRA_TOKEN_AID_KEY, tokenAidKey);
         return PendingIntent.getBroadcast(context, tokenAidKey.hashCode(), intent,
                 PendingIntent.FLAG_CANCEL_CURRENT | Constants.FLAG_IMMUTABLE_COMPAT);
