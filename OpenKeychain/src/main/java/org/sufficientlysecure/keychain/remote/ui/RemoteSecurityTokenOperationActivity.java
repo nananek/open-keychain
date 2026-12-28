@@ -29,6 +29,7 @@ public class RemoteSecurityTokenOperationActivity extends SecurityTokenOperation
     public static final String EXTRA_DATA = "data";
 
     private Intent mPendingIntentData;
+    private CryptoInputParcelCacheService.Binding mBinding;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,12 +38,13 @@ public class RemoteSecurityTokenOperationActivity extends SecurityTokenOperation
         Intent intent = getIntent();
         Bundle data = intent.getExtras();
         mPendingIntentData = data.getParcelable(EXTRA_DATA);
+        mBinding = CryptoInputParcelCacheService.Binding.readFromIntent(intent);
     }
 
     @Override
     protected void handleResult(CryptoInputParcel inputParcel) {
         // save updated cryptoInputParcel in cache
-        CryptoInputParcelCacheService.addCryptoInputParcel(this, mPendingIntentData, inputParcel);
+        CryptoInputParcelCacheService.addCryptoInputParcel(this, mPendingIntentData, inputParcel, mBinding);
         setResult(RESULT_OK, mPendingIntentData);
     }
 

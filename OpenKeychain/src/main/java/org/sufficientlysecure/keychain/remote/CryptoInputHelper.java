@@ -22,6 +22,8 @@ import java.util.Date;
 import android.content.Context;
 import android.content.Intent;
 
+import androidx.annotation.Nullable;
+
 import org.openintents.openpgp.OpenPgpDecryptionResult;
 import org.openintents.openpgp.util.OpenPgpApi;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
@@ -32,7 +34,12 @@ final class CryptoInputHelper {
     }
 
     static CryptoInputParcel getCryptoInputParcel(Context context, Intent data, boolean withSignatureTime) {
-        CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(context, data);
+        return getCryptoInputParcel(context, data, withSignatureTime, null);
+    }
+
+    static CryptoInputParcel getCryptoInputParcel(Context context, Intent data, boolean withSignatureTime,
+            @Nullable CryptoInputParcelCacheService.Binding binding) {
+        CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(context, data, binding);
         if (inputParcel == null) {
             inputParcel = withSignatureTime
                     ? CryptoInputParcel.createCryptoInputParcel(new Date())
@@ -43,7 +50,12 @@ final class CryptoInputHelper {
 
     static CryptoInputParcel getCryptoInputParcelForApiCall(Context context, Intent data,
             boolean withSignatureTime) {
-        CryptoInputParcel inputParcel = getCryptoInputParcel(context, data, withSignatureTime);
+        return getCryptoInputParcelForApiCall(context, data, withSignatureTime, null);
+    }
+
+    static CryptoInputParcel getCryptoInputParcelForApiCall(Context context, Intent data,
+            boolean withSignatureTime, @Nullable CryptoInputParcelCacheService.Binding binding) {
+        CryptoInputParcel inputParcel = getCryptoInputParcel(context, data, withSignatureTime, binding);
         if (data.hasExtra(OpenPgpApi.EXTRA_PASSPHRASE)) {
             inputParcel = inputParcel.withPassphrase(
                     new Passphrase(data.getCharArrayExtra(OpenPgpApi.EXTRA_PASSPHRASE)), null);

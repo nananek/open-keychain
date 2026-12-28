@@ -28,6 +28,7 @@ import java.util.List;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.os.Binder;
 import android.os.IBinder;
 import androidx.annotation.Nullable;
 
@@ -179,7 +180,13 @@ public class SshAuthenticationService extends Service {
 
         authData.setHashAlgorithm(hashAlgorithmTag);
 
-        CryptoInputParcel inputParcel = CryptoInputHelper.getCryptoInputParcel(this, data, true);
+        String callingPackage = mApiPermissionHelper.getCurrentCallingPackage();
+        int callingUid = Binder.getCallingUid();
+        String action = data.getAction();
+        long[] keyIds = new long[] { masterKeyId };
+        CryptoInputParcelCacheService.Binding binding = new CryptoInputParcelCacheService.Binding(
+                callingPackage, callingUid, action, keyIds, false);
+        CryptoInputParcel inputParcel = CryptoInputHelper.getCryptoInputParcel(this, data, true, binding);
 
         AuthenticationParcel authParcel = AuthenticationParcel
                 .createAuthenticationParcel(authData.build(), challenge);
@@ -191,7 +198,7 @@ public class SshAuthenticationService extends Service {
         if (authResult.isPending()) {
             RequiredInputParcel requiredInput = authResult.getRequiredInputParcel();
             PendingIntent pi = mApiPendingIntentFactory.requiredInputPi(data, requiredInput,
-                    authResult.mCryptoInputParcel);
+                    authResult.mCryptoInputParcel, callingPackage, callingUid, action, keyIds);
             // return PendingIntent to be executed by client
             return packagePendingIntent(pi);
         } else if (authResult.success()) {

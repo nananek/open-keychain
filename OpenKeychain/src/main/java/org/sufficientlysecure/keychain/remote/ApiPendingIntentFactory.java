@@ -24,6 +24,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 
+import androidx.annotation.Nullable;
 import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.pgp.DecryptVerifySecurityProblem;
 import org.sufficientlysecure.keychain.remote.ui.RemoteBackupActivity;
@@ -54,19 +55,22 @@ public class ApiPendingIntentFactory {
     }
 
     PendingIntent requiredInputPi(Intent data, RequiredInputParcel requiredInput,
-                                  CryptoInputParcel cryptoInput) {
+                                  CryptoInputParcel cryptoInput, String callingPackage, int callingUid,
+                                  String action, @Nullable long[] keyIds) {
+        CryptoInputParcelCacheService.Binding binding = new CryptoInputParcelCacheService.Binding(
+                callingPackage, callingUid, action, keyIds, false);
 
         switch (requiredInput.mType) {
             case SECURITY_TOKEN_MOVE_KEY_TO_CARD:
             case SECURITY_TOKEN_DECRYPT:
             case SECURITY_TOKEN_AUTH:
             case SECURITY_TOKEN_SIGN: {
-                return createSecurityTokenOperationPendingIntent(data, requiredInput, cryptoInput);
+                return createSecurityTokenOperationPendingIntent(data, requiredInput, cryptoInput, binding);
             }
 
             case PASSPHRASE_AUTH:
             case PASSPHRASE: {
-                return createPassphrasePendingIntent(data, requiredInput, cryptoInput);
+                return createPassphrasePendingIntent(data, requiredInput, cryptoInput, binding);
             }
 
             default:
@@ -74,20 +78,24 @@ public class ApiPendingIntentFactory {
         }
     }
 
-    private PendingIntent createSecurityTokenOperationPendingIntent(Intent data, RequiredInputParcel requiredInput, CryptoInputParcel cryptoInput) {
+    private PendingIntent createSecurityTokenOperationPendingIntent(Intent data, RequiredInputParcel requiredInput,
+            CryptoInputParcel cryptoInput, CryptoInputParcelCacheService.Binding binding) {
         Intent intent = new Intent(mContext, RemoteSecurityTokenOperationActivity.class);
         // pass params through to activity that it can be returned again later to repeat pgp operation
         intent.putExtra(RemoteSecurityTokenOperationActivity.EXTRA_REQUIRED_INPUT, requiredInput);
         intent.putExtra(RemoteSecurityTokenOperationActivity.EXTRA_CRYPTO_INPUT, cryptoInput);
+        binding.writeToIntent(intent);
 
         return createInternal(data, intent);
     }
 
-    private PendingIntent createPassphrasePendingIntent(Intent data, RequiredInputParcel requiredInput, CryptoInputParcel cryptoInput) {
+    private PendingIntent createPassphrasePendingIntent(Intent data, RequiredInputParcel requiredInput,
+            CryptoInputParcel cryptoInput, CryptoInputParcelCacheService.Binding binding) {
         Intent intent = new Intent(mContext, RemotePassphraseDialogActivity.class);
         // pass params through to activity that it can be returned again later to repeat pgp operation
         intent.putExtra(RemotePassphraseDialogActivity.EXTRA_REQUIRED_INPUT, requiredInput);
         intent.putExtra(RemotePassphraseDialogActivity.EXTRA_CRYPTO_INPUT, cryptoInput);
+        binding.writeToIntent(intent);
 
         return createInternal(data, intent);
     }

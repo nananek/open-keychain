@@ -29,17 +29,20 @@ public class RemotePassphraseDialogActivity extends PassphraseDialogActivity {
     public static final String EXTRA_DATA = "data";
 
     private Intent mPendingIntentData;
+    private CryptoInputParcelCacheService.Binding mBinding;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        mPendingIntentData = getIntent().getParcelableExtra(EXTRA_DATA);
+        Intent intent = getIntent();
+        mPendingIntentData = intent.getParcelableExtra(EXTRA_DATA);
+        mBinding = CryptoInputParcelCacheService.Binding.readFromIntent(intent);
     }
 
     @Override
     protected void handleResult(CryptoInputParcel inputParcel) {
-        CryptoInputParcelCacheService.addCryptoInputParcel(this, mPendingIntentData, inputParcel);
+        CryptoInputParcelCacheService.addCryptoInputParcel(this, mPendingIntentData, inputParcel, mBinding);
         setResult(RESULT_OK, mPendingIntentData);
     }
 
