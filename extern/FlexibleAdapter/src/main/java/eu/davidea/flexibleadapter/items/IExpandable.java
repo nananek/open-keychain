@@ -22,13 +22,12 @@ import eu.davidea.viewholders.ExpandableViewHolder;
 /**
  * Interface to manage expanding operations on items with
  * {@link eu.davidea.flexibleadapter.FlexibleAdapter}.
- * <p>Implements this interface or use {@link AbstractExpandableItem}.</p>
+ * <p>Implements this interface to provide expandable items.</p>
  *
  * @author Davide Steduto
  * @see IFlexible
  * @see IFilterable
  * @see IHeader
- * @see IHolder
  * @see ISectionable
  * @since 17/01/2016 Created
  * <br>18/06/2016 Changed signature with ExpandableViewHolder

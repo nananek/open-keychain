@@ -24,7 +24,6 @@ import eu.davidea.viewholders.FlexibleViewHolder;
  * @see IFlexible
  * @see IExpandable
  * @see IFilterable
- * @see IHolder
  * @see ISectionable
  * @since 15/02/2016 Created
  * <br>18/06/2016 Changed signature with FlexibleViewHolder
