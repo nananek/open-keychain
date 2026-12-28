@@ -4,13 +4,14 @@ We will try to consider and merge contributions where possible.
 
 # OpenKeychain (for Android)
 
-OpenKeychain is an OpenPGP implementation for Android.  
-For a more detailed description and installation instructions go to https://www.openkeychain.org .
+OpenKeychain is an OpenPGP implementation for Android.
 
-<a href="https://f-droid.org/repository/browse/?fdid=org.sufficientlysecure.keychain" target="_blank">
-<img src=/graphics/get-it-on-f-droid.png alt="Get it on F-Droid" height="80"/></a>
-<a href="https://play.google.com/store/apps/details?id=org.sufficientlysecure.keychain" target="_blank">
-<img src=/graphics/get-it-on-google-play.png alt="Get it on Google Play" height="80"/></a>
+Install this fork from its self-hosted F-Droid repository (add the URL in the F-Droid client, or scan the QR code):
+
+<a href="https://nananek.github.io/open-keychain/repo">
+<img src="docs/fdroid-repo-qr.png" alt="QR code: self-hosted F-Droid repository https://nananek.github.io/open-keychain/repo" height="160"/></a>
+
+- Repository URL: <https://nananek.github.io/open-keychain/repo>
 
 ### Branches
 * The development of OpenKeychain happens in the "master" branch.
@@ -191,9 +192,12 @@ The upstream project is no longer actively developed (see the warning at the
 top of this README); this fork exists to keep building and distributing a
 maintained build from source.
 
-Self-hosted F-Droid repository (add this URL in the F-Droid client):
+Self-hosted F-Droid repository (add this URL in the F-Droid client, or scan the QR code):
 
 - <https://nananek.github.io/open-keychain/repo>
+
+<a href="https://nananek.github.io/open-keychain/repo">
+<img src="docs/fdroid-repo-qr.png" alt="QR code: https://nananek.github.io/open-keychain/repo" height="160"/></a>
 
 ### Warning about upgrading from the official app
 
