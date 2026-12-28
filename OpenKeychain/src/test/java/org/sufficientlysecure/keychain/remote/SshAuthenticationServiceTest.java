@@ -21,6 +21,7 @@ import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKey;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey.SecretKeyType;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 import org.sufficientlysecure.keychain.util.IterableIterator;
 
@@ -286,15 +287,22 @@ public class SshAuthenticationServiceTest {
         CanonicalizedPublicKey expiredKey = mock(CanonicalizedPublicKey.class);
         CanonicalizedPublicKey insecureKey = mock(CanonicalizedPublicKey.class);
         CanonicalizedPublicKey nonAuthKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedPublicKey dummyKey = mock(CanonicalizedPublicKey.class);
         CanonicalizedSecretKeyRing secretKeyRing = mock(CanonicalizedSecretKeyRing.class);
         CanonicalizedSecretKey usableSecretKey = mock(CanonicalizedSecretKey.class);
+        CanonicalizedSecretKey dummySecretKey = mock(CanonicalizedSecretKey.class);
         UnifiedKeyInfo unifiedKeyInfo = mock(UnifiedKeyInfo.class);
+        long dummyKeyId = 0x1000000000000002L;
 
         when(masterKey.isMasterKey()).thenReturn(true);
         when(usableKey.getKeyId()).thenReturn(usableKeyId);
         when(usableKey.canAuthenticate()).thenReturn(true);
         when(usableKey.isValid()).thenReturn(true);
         when(usableKey.isSecure()).thenReturn(true);
+        when(dummyKey.getKeyId()).thenReturn(dummyKeyId);
+        when(dummyKey.canAuthenticate()).thenReturn(true);
+        when(dummyKey.isValid()).thenReturn(true);
+        when(dummyKey.isSecure()).thenReturn(true);
         when(revokedKey.canAuthenticate()).thenReturn(true);
         when(revokedKey.isRevoked()).thenReturn(true);
         when(expiredKey.canAuthenticate()).thenReturn(true);
@@ -305,11 +313,14 @@ public class SshAuthenticationServiceTest {
         when(nonAuthKey.canAuthenticate()).thenReturn(false);
 
         when(publicKeyRing.publicKeyIterator()).thenReturn(new IterableIterator<>(Arrays.asList(
-                masterKey, usableKey, revokedKey, expiredKey, insecureKey, nonAuthKey).iterator()));
+                masterKey, usableKey, dummyKey, revokedKey, expiredKey, insecureKey, nonAuthKey).iterator()));
         when(keyRepository.getMasterKeyIdBySubkeyId(masterKeyId)).thenReturn(masterKeyId);
         when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
         when(keyRepository.getCanonicalizedSecretKeyRing(masterKeyId)).thenReturn(secretKeyRing);
         when(secretKeyRing.getSecretKey(usableKeyId)).thenReturn(usableSecretKey);
+        when(secretKeyRing.getSecretKey(dummyKeyId)).thenReturn(dummySecretKey);
+        when(keyRepository.getSecretKeyType(usableKeyId)).thenReturn(SecretKeyType.PASSPHRASE);
+        when(keyRepository.getSecretKeyType(dummyKeyId)).thenReturn(SecretKeyType.GNU_DUMMY);
         when(keyRepository.getEffectiveAuthenticationKeyId(masterKeyId)).thenReturn(usableKeyId);
         when(keyRepository.getUnifiedKeyInfo(masterKeyId)).thenReturn(unifiedKeyInfo);
         when(unifiedKeyInfo.user_id()).thenReturn("Test User");

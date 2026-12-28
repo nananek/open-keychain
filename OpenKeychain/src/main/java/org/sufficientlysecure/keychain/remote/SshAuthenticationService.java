@@ -50,6 +50,7 @@ import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.operations.results.OperationResult.LogEntryParcel;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKey;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey.SecretKeyType;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 import org.sufficientlysecure.keychain.pgp.SshPublicKey;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
@@ -424,7 +425,17 @@ public class SshAuthenticationService extends Service {
             if (getAuthenticationSubkeyUnusableReason(publicKeyRing, publicKey) != null) {
                 continue;
             }
-            if (secretKeyRing == null || secretKeyRing.getSecretKey(publicKey.getKeyId()) == null) {
+            long subKeyId = publicKey.getKeyId();
+            if (secretKeyRing == null || secretKeyRing.getSecretKey(subKeyId) == null) {
+                continue;
+            }
+            SecretKeyType secretKeyType;
+            try {
+                secretKeyType = mKeyRepository.getSecretKeyType(subKeyId);
+            } catch (NotFoundException e) {
+                continue;
+            }
+            if (secretKeyType == null || !secretKeyType.isUsable()) {
                 continue;
             }
             usableKeys.add(publicKey);

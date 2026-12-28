@@ -149,6 +149,46 @@ public class SshAuthenticationServiceAuthKeysTest {
     }
 
     @Test
+    public void getAuthKeysListsOnlyDivertedAuthSubkeyAfterPartialPromote() throws Exception {
+        savePublicRing(keys);
+        promote(keys, buildCard(AID_A, keys.authEdDsaKey));
+
+        CanonicalizedSecretKeyRing secretRing =
+                keyRepository.getCanonicalizedSecretKeyRing(keys.masterKeyId);
+        assertEquals(SecretKeyType.DIVERT_TO_CARD,
+                secretRing.getSecretKey(keys.authEdDsaKeyId).getSecretKeyTypeSuperExpensive());
+        assertEquals(SecretKeyType.GNU_DUMMY,
+                secretRing.getSecretKey(keys.authEcDsaKeyId).getSecretKeyTypeSuperExpensive());
+
+        Intent result = execute(getAuthKeysRequest(String.valueOf(keys.masterKeyId)));
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_SUCCESS,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        assertArrayEquals(new String[] { String.valueOf(keys.authEdDsaKeyId) },
+                result.getStringArrayExtra(SshAuthenticationApi.EXTRA_KEY_IDS));
+        assertArrayEquals(new String[] {
+                        "Virtual Card Test <virtual@example.invalid> (" + Long.toHexString(keys.authEdDsaKeyId) + ")" },
+                result.getStringArrayExtra(SshAuthenticationApi.EXTRA_KEY_DESCRIPTIONS));
+    }
+
+    @Test
+    public void getAuthKeysWithOnlyGnuDummySecretSubkeysReturnsNoAuthKey() throws Exception {
+        savePublicRing(keys);
+        promote(keys, AID_A, Collections.<byte[]>emptyList());
+
+        CanonicalizedSecretKeyRing secretRing =
+                keyRepository.getCanonicalizedSecretKeyRing(keys.masterKeyId);
+        assertEquals(SecretKeyType.GNU_DUMMY,
+                secretRing.getSecretKey(keys.authEdDsaKeyId).getSecretKeyTypeSuperExpensive());
+        assertEquals(SecretKeyType.GNU_DUMMY,
+                secretRing.getSecretKey(keys.authEcDsaKeyId).getSecretKeyTypeSuperExpensive());
+
+        Intent result = execute(getAuthKeysRequest(String.valueOf(keys.masterKeyId)));
+
+        assertErrorCode(SshAuthenticationApiError.NO_AUTH_KEY, result);
+    }
+
+    @Test
     public void getAuthKeysWithAuthSubkeyIdReturnsSameListAsMaster() throws Exception {
         saveSecretRing(keys.secretRing);
 
@@ -259,10 +299,15 @@ public class SshAuthenticationServiceAuthKeysTest {
     }
 
     private void promote(VirtualCardTestKeys testKeys, VirtualOpenPgpCard card) throws Exception {
+        promote(testKeys, card.getAid(), Arrays.asList(card.getAuthFingerprint()));
+    }
+
+    private void promote(VirtualCardTestKeys testKeys, byte[] cardAid, List<byte[]> fingerprints)
+            throws Exception {
         KeyWritableRepository repository = KeyWritableRepository.create(context);
         PromoteKeyOperation operation = new PromoteKeyOperation(context, repository, null, null);
         PromoteKeyResult result = operation.execute(PromoteKeyringParcel.createPromoteKeyringParcel(
-                testKeys.masterKeyId, card.getAid(), Arrays.asList(card.getAuthFingerprint())), null);
+                testKeys.masterKeyId, cardAid, fingerprints), null);
         assertTrue("promoting virtual card must succeed", result.success());
     }
 
