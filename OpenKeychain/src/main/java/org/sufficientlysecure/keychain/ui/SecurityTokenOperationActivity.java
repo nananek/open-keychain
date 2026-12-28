@@ -36,7 +36,9 @@ import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
+import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
+import org.sufficientlysecure.keychain.securitytoken.SecurityTokenSubkeyMatcher;
 import org.sufficientlysecure.keychain.securitytoken.operations.ModifyPinTokenOp;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenConnection;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo;
@@ -47,6 +49,7 @@ import org.sufficientlysecure.keychain.securitytoken.operations.ResetAndWipeToke
 import org.sufficientlysecure.keychain.service.PassphraseCacheService;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
+import org.sufficientlysecure.keychain.ssh.AuthenticationOperation;
 import org.sufficientlysecure.keychain.ui.base.BaseSecurityTokenActivity;
 import org.sufficientlysecure.keychain.ui.util.KeyFormattingUtils;
 import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
@@ -193,10 +196,7 @@ public class SecurityTokenOperationActivity extends BaseSecurityTokenActivity {
             case SECURITY_TOKEN_DECRYPT: {
                 long tokenKeyId = KeyFormattingUtils.getKeyIdFromFingerprint(
                         stConnection.getOpenPgpCapabilities().getFingerprintEncrypt());
-
-                if (tokenKeyId != mRequiredInput.getSubKeyId()) {
-                    throw new IOException(getString(R.string.error_wrong_security_token));
-                }
+                tokenKeyId = matchTokenSubkey(tokenKeyId, SecurityTokenSubkeyMatcher.Usage.DECRYPT);
 
                 KeyRepository keyRepository = KeyRepository.create(this);
                 CanonicalizedPublicKeyRing publicKeyRing;
@@ -214,15 +214,13 @@ public class SecurityTokenOperationActivity extends BaseSecurityTokenActivity {
                             .verifyAndDecryptSessionKey(encryptedSessionKey, publicKeyRing.getPublicKey(tokenKeyId));
                     mInputParcel = mInputParcel.withCryptoData(encryptedSessionKey, decryptedSessionKey);
                 }
+                mInputParcel = mInputParcel.withSecurityTokenSubkeyId(tokenKeyId);
                 break;
             }
             case SECURITY_TOKEN_SIGN: {
                 long tokenKeyId = KeyFormattingUtils.getKeyIdFromFingerprint(
                         stConnection.getOpenPgpCapabilities().getFingerprintSign());
-
-                if (tokenKeyId != mRequiredInput.getSubKeyId()) {
-                    throw new IOException(getString(R.string.error_wrong_security_token));
-                }
+                tokenKeyId = matchTokenSubkey(tokenKeyId, SecurityTokenSubkeyMatcher.Usage.SIGN);
 
                 mInputParcel = mInputParcel.withSignatureTime(mRequiredInput.mSignatureTime);
 
@@ -233,25 +231,41 @@ public class SecurityTokenOperationActivity extends BaseSecurityTokenActivity {
                     byte[] signedHash = psoSignUseCase.calculateSignature(hash, algo);
                     mInputParcel = mInputParcel.withCryptoData(hash, signedHash);
                 }
+                mInputParcel = mInputParcel.withSecurityTokenSubkeyId(tokenKeyId);
                 break;
             }
             case SECURITY_TOKEN_AUTH: {
                 long tokenKeyId = KeyFormattingUtils.getKeyIdFromFingerprint(
                         stConnection.getOpenPgpCapabilities().getFingerprintAuth());
+                tokenKeyId = matchTokenSubkey(tokenKeyId, SecurityTokenSubkeyMatcher.Usage.AUTHENTICATE);
 
-                if (tokenKeyId != mRequiredInput.getSubKeyId()) {
-                    throw new IOException(getString(R.string.error_wrong_security_token));
+                CanonicalizedSecretKey tokenKey;
+                try {
+                    CanonicalizedSecretKeyRing secretKeyRing =
+                            KeyRepository.create(this).getCanonicalizedSecretKeyRing(mRequiredInput.getMasterKeyId());
+                    tokenKey = secretKeyRing.getSecretKey(tokenKeyId);
+                } catch (KeyRepository.NotFoundException e) {
+                    throw new IOException("Couldn't find subkey for key to token operation.", e);
                 }
 
+                byte[] authChallenge = mRequiredInput.getAuthChallenge();
                 SecurityTokenPsoSignTokenOp psoSignUseCase = SecurityTokenPsoSignTokenOp.create(stConnection);
                 for (int i = 0; i < mRequiredInput.mInputData.length; i++) {
                     byte[] hash = mRequiredInput.mInputData[i];
                     int algo = mRequiredInput.mSignAlgos[i];
-                    byte[] signedHash = psoSignUseCase.calculateAuthenticationSignature(hash, algo);
-                    mInputParcel = mInputParcel.withCryptoData(hash, signedHash);
-
+                    byte[] signingInput = hash;
+                    if (authChallenge != null) {
+                        try {
+                            signingInput = AuthenticationOperation.getAuthenticationSigningInput(
+                                    tokenKey.getAlgorithm(), algo, authChallenge);
+                        } catch (PgpGeneralException e) {
+                            throw new IOException("Could not prepare authentication input", e);
+                        }
+                    }
+                    byte[] signedHash = psoSignUseCase.calculateAuthenticationSignature(signingInput, algo);
+                    mInputParcel = mInputParcel.withCryptoData(signingInput, signedHash);
                 }
-
+                mInputParcel = mInputParcel.withSecurityTokenSubkeyId(tokenKeyId);
                 break;
             }
             case SECURITY_TOKEN_MOVE_KEY_TO_CARD: {
@@ -310,6 +324,16 @@ public class SecurityTokenOperationActivity extends BaseSecurityTokenActivity {
             }
         }
 
+    }
+
+    private long matchTokenSubkey(long tokenSubKeyId, SecurityTokenSubkeyMatcher.Usage usage)
+            throws IOException {
+        try {
+            return SecurityTokenSubkeyMatcher.resolveTokenSubkey(KeyRepository.create(this),
+                    mRequiredInput.getMasterKeyId(), mRequiredInput.getSubKeyId(), tokenSubKeyId, usage);
+        } catch (IOException e) {
+            throw new IOException(getString(R.string.error_wrong_security_token), e);
+        }
     }
 
     @Override

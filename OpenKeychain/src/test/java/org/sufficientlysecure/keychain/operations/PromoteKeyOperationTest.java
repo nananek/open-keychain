@@ -189,4 +189,46 @@ public class PromoteKeyOperationTest {
         }
     }
 
+    @Test
+    public void testPromoteDivertUnionPreservesExistingCard() throws Exception {
+        KeyWritableRepository keyRepository =
+                KeyWritableRepository.create(RuntimeEnvironment.getApplication());
+        PromoteKeyOperation op = new PromoteKeyOperation(RuntimeEnvironment.getApplication(),
+                keyRepository, null, null);
+
+        byte[] aidFirst = Hex.decode("D2760001240102000000012345670000");
+        byte[] aidSecond = Hex.decode("D2760001240102000000012345670001");
+        long firstKeyId = KeyringTestingHelper.getSubkeyId(mStaticRing, 1);
+        long secondKeyId = KeyringTestingHelper.getSubkeyId(mStaticRing, 2);
+
+        PromoteKeyResult firstResult = op.execute(
+                PromoteKeyringParcel.createPromoteKeyringParcel(mStaticRing.getMasterKeyId(), aidFirst,
+                        Arrays.asList(mStaticRing.getPublicKey(firstKeyId).getFingerprint())), null);
+        Assert.assertTrue("first promotion must succeed", firstResult.success());
+
+        PromoteKeyResult secondResult = op.execute(
+                PromoteKeyringParcel.createPromoteKeyringParcel(mStaticRing.getMasterKeyId(), aidSecond,
+                        Arrays.asList(mStaticRing.getPublicKey(secondKeyId).getFingerprint())), null);
+        Assert.assertTrue("second promotion must succeed", secondResult.success());
+
+        CanonicalizedSecretKeyRing ring =
+                keyRepository.getCanonicalizedSecretKeyRing(mStaticRing.getMasterKeyId());
+        for (CanonicalizedSecretKey key : ring.secretKeyIterator()) {
+            if (key.getKeyId() == firstKeyId) {
+                Assert.assertEquals("existing card subkey must remain divert-to-card",
+                        SecretKeyType.DIVERT_TO_CARD, key.getSecretKeyTypeSuperExpensive());
+                Assert.assertArrayEquals("existing card serial must be preserved",
+                        aidFirst, key.getIv());
+            } else if (key.getKeyId() == secondKeyId) {
+                Assert.assertEquals("second card subkey must be divert-to-card",
+                        SecretKeyType.DIVERT_TO_CARD, key.getSecretKeyTypeSuperExpensive());
+                Assert.assertArrayEquals("second card serial must be stored",
+                        aidSecond, key.getIv());
+            } else {
+                Assert.assertEquals("unselected subkey must remain gnu dummy",
+                        SecretKeyType.GNU_DUMMY, key.getSecretKeyTypeSuperExpensive());
+            }
+        }
+    }
+
 }

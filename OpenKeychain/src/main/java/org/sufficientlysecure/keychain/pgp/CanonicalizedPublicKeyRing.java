@@ -20,9 +20,11 @@ package org.sufficientlysecure.keychain.pgp;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 
 import androidx.annotation.Nullable;
 
@@ -156,19 +158,63 @@ public class CanonicalizedPublicKeyRing extends CanonicalizedKeyRing {
 
     /** Create a dummy secret ring from this key */
     public UncachedKeyRing createDivertSecretRing(byte[] cardAid, List<byte[]> subKeyFingerprints) {
-        PGPSecretKeyRing secRing = PGPSecretKeyRing.constructDummyFromPublic(getRing(), cardAid);
+        return createDivertSecretRing(cardAid, subKeyFingerprints, null);
+    }
 
-        if (subKeyFingerprints == null) {
-            return new UncachedKeyRing(secRing);
+    /**
+     * Create a divert-to-card secret ring while preserving existing secret keys from other cards.
+     *
+     * A master key can be used with multiple tokens that hold different subkeys. Re-promoting
+     * with another token must not discard existing divert-to-card secret keys (including their
+     * card serial stored in the S2K IV), so existing divert-to-card keys are copied first and
+     * new token subkeys are added for the remaining fingerprints.
+     */
+    public UncachedKeyRing createDivertSecretRing(byte[] cardAid, List<byte[]> subKeyFingerprints,
+            @Nullable CanonicalizedSecretKeyRing existingSecretRing) {
+        PGPSecretKeyRing cardSecRing = PGPSecretKeyRing.constructDummyFromPublic(getRing(), cardAid);
+
+        if (existingSecretRing == null && subKeyFingerprints == null) {
+            return new UncachedKeyRing(cardSecRing);
         }
 
-        // if only specific subkeys should be promoted, construct a
-        // stripped dummy, then move divert-to-card keys over
+        // Build a stripped dummy ring first, then preserve existing usable secret keys and
+        // add the new token's divert-to-card keys for subkeys not already present.
         PGPSecretKeyRing newRing = PGPSecretKeyRing.constructDummyFromPublic(getRing());
-        for (byte[] subKeyFingerprint : subKeyFingerprints) {
-            PGPSecretKey key = secRing.getSecretKey(KeyFormattingUtils.convertFingerprintToKeyId(subKeyFingerprint));
-            if (key != null && Arrays.equals(subKeyFingerprint, key.getPublicKey().getFingerprint())) {
-                newRing = PGPSecretKeyRing.insertSecretKey(newRing, key);
+        Set<Long> preservedKeyIds = new HashSet<>();
+        if (existingSecretRing != null) {
+            for (CanonicalizedSecretKey existingKey : existingSecretRing.secretKeyIterator()) {
+                if (getRing().getPublicKey(existingKey.getKeyId()) == null) {
+                    continue;
+                }
+                CanonicalizedSecretKey.SecretKeyType secretKeyType =
+                        existingKey.getSecretKeyTypeSuperExpensive();
+                if (secretKeyType == CanonicalizedSecretKey.SecretKeyType.DIVERT_TO_CARD) {
+                    PGPSecretKey secretKey = existingKey.getUncached().getSecretKeyExternal();
+                    newRing = PGPSecretKeyRing.insertSecretKey(newRing, secretKey);
+                    preservedKeyIds.add(existingKey.getKeyId());
+                }
+            }
+        }
+
+        if (subKeyFingerprints == null) {
+            Iterator<PGPPublicKey> it = getRing().getPublicKeys();
+            while (it.hasNext()) {
+                PGPPublicKey publicKey = it.next();
+                if (!preservedKeyIds.contains(publicKey.getKeyID())) {
+                    PGPSecretKey key = cardSecRing.getSecretKey(publicKey.getKeyID());
+                    if (key != null) {
+                        newRing = PGPSecretKeyRing.insertSecretKey(newRing, key);
+                    }
+                }
+            }
+        } else {
+            for (byte[] subKeyFingerprint : subKeyFingerprints) {
+                long subKeyId = KeyFormattingUtils.convertFingerprintToKeyId(subKeyFingerprint);
+                PGPSecretKey key = cardSecRing.getSecretKey(subKeyId);
+                if (key != null && Arrays.equals(subKeyFingerprint, key.getPublicKey().getFingerprint())
+                        && !preservedKeyIds.contains(subKeyId)) {
+                    newRing = PGPSecretKeyRing.insertSecretKey(newRing, key);
+                }
             }
         }
 

@@ -18,11 +18,16 @@
 package org.sufficientlysecure.keychain.ssh;
 
 
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
 
 import android.content.Context;
 import androidx.annotation.NonNull;
 
+import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
+import org.bouncycastle.openpgp.PGPUtil;
 import org.bouncycastle.openpgp.AuthenticationSignatureGenerator;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.operator.jcajce.NfcSyncPGPContentSignerBuilder;
@@ -35,6 +40,7 @@ import org.sufficientlysecure.keychain.pgp.PassphraseCacheInterface;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
 import org.sufficientlysecure.keychain.daos.KeyRepository.NotFoundException;
+import org.sufficientlysecure.keychain.securitytoken.SecurityTokenSubkeyMatcher;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.util.Passphrase;
@@ -117,6 +123,18 @@ public class AuthenticationOperation extends BaseOperation<AuthenticationParcel>
         } catch (KeyRepository.NotFoundException e) {
             log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
             return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
+        }
+
+        Long securityTokenSubkeyId = cryptoInput.getSecurityTokenSubkeyId();
+        if (securityTokenSubkeyId != null) {
+            try {
+                authSubKeyId = SecurityTokenSubkeyMatcher.resolveTokenSubkey(
+                        mKeyRepository, authMasterKeyId, authSubKeyId, securityTokenSubkeyId,
+                        SecurityTokenSubkeyMatcher.Usage.AUTHENTICATE);
+            } catch (IOException e) {
+                log.add(LogType.MSG_AUTH_ERROR_NFC, indent);
+                return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
+            }
         }
 
         CanonicalizedSecretKey authKey = authKeyRing.getSecretKey(authSubKeyId);
@@ -227,7 +245,7 @@ public class AuthenticationOperation extends BaseOperation<AuthenticationParcel>
             log.add(LogType.MSG_AUTH_PENDING_NFC, indent);
             return new AuthenticationResult(log, RequiredInputParcel.createSecurityTokenAuthenticationOperation(
                     authKey.getRing().getMasterKeyId(), authKey.getKeyId(),
-                    e.hashToSign, e.hashAlgo), cryptoInput);
+                    e.hashToSign, e.hashAlgo, challenge), cryptoInput);
         } catch (PGPException e) {
             log.add(LogType.MSG_AUTH_ERROR_SIG, indent);
             return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
@@ -245,5 +263,18 @@ public class AuthenticationOperation extends BaseOperation<AuthenticationParcel>
         return result;
     }
 
+    public static byte[] getAuthenticationSigningInput(int keyAlgorithm, int hashAlgorithm,
+            byte[] challenge) throws PgpGeneralException {
+        if (keyAlgorithm == PublicKeyAlgorithmTags.EDDSA) {
+            return challenge;
+        }
+        try {
+            String digestName = PGPUtil.getDigestName(hashAlgorithm);
+            MessageDigest digest = MessageDigest.getInstance(digestName);
+            return digest.digest(challenge);
+        } catch (NoSuchAlgorithmException | PGPException e) {
+            throw new PgpGeneralException("Unsupported authentication hash algorithm", e);
+        }
+    }
 
 }

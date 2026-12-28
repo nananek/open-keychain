@@ -35,6 +35,7 @@ import org.sufficientlysecure.keychain.operations.results.PromoteKeyResult;
 import org.sufficientlysecure.keychain.operations.results.SaveKeyringResult;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKey;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 import org.sufficientlysecure.keychain.pgp.Progressable;
 import org.sufficientlysecure.keychain.pgp.UncachedKeyRing;
 import org.sufficientlysecure.keychain.service.PromoteKeyringParcel;
@@ -88,8 +89,18 @@ public class PromoteKeyOperation extends BaseReadWriteOperation<PromoteKeyringPa
                     }
                 }
 
+                // preserve existing card-bound secret keys when promoting another token
+                CanonicalizedSecretKeyRing existingSecretRing = null;
+                try {
+                    existingSecretRing =
+                            mKeyRepository.getCanonicalizedSecretKeyRing(promoteKeyringParcel.getMasterKeyId());
+                } catch (NotFoundException ignored) {
+                    // first promotion of a public-only key
+                }
+
                 // create divert-to-card secret key from public key
-                promotedRing = pubRing.createDivertSecretRing(promoteKeyringParcel.getCardAid(), fingerprints);
+                promotedRing = pubRing.createDivertSecretRing(promoteKeyringParcel.getCardAid(), fingerprints,
+                        existingSecretRing);
 
             } catch (NotFoundException e) {
                 log.add(LogType.MSG_PR_ERROR_KEY_NOT_FOUND, 2);

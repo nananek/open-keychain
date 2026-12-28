@@ -63,9 +63,13 @@ public abstract class CryptoInputParcel implements Parcelable {
     @ParcelAdapter(ByteMapParcelAdapter.class)
     public abstract Map<ByteBuffer, byte[]> getCryptoData();
 
+    // the security token subkey that actually performed a pending operation, if any
+    @Nullable
+    public abstract Long getSecurityTokenSubkeyId();
+
 
     public static CryptoInputParcel createCryptoInputParcel() {
-        return new AutoValue_CryptoInputParcel(null, null, null, true, null, Collections.emptyMap());
+        return new AutoValue_CryptoInputParcel(null, null, null, true, null, Collections.emptyMap(), null);
     }
 
     public static CryptoInputParcel createCryptoInputParcel(Date signatureTime, Passphrase passphrase) {
@@ -73,11 +77,11 @@ public abstract class CryptoInputParcel implements Parcelable {
             signatureTime = new Date();
         }
         return new AutoValue_CryptoInputParcel(signatureTime, passphrase, null, true, null,
-                Collections.emptyMap());
+                Collections.emptyMap(), null);
     }
 
     public static CryptoInputParcel createCryptoInputParcel(Passphrase passphrase) {
-        return new AutoValue_CryptoInputParcel(null, passphrase, null, true, null, Collections.emptyMap());
+        return new AutoValue_CryptoInputParcel(null, passphrase, null, true, null, Collections.emptyMap(), null);
     }
 
     public static CryptoInputParcel createCryptoInputParcel(Date signatureTime) {
@@ -85,11 +89,11 @@ public abstract class CryptoInputParcel implements Parcelable {
             signatureTime = new Date();
         }
         return new AutoValue_CryptoInputParcel(signatureTime, null, null, true, null,
-                Collections.emptyMap());
+                Collections.emptyMap(), null);
     }
 
     public static CryptoInputParcel createCryptoInputParcel(ParcelableProxy parcelableProxy) {
-        return new AutoValue_CryptoInputParcel(null, null, null, true, parcelableProxy, new HashMap<ByteBuffer,byte[]>());
+        return new AutoValue_CryptoInputParcel(null, null, null, true, parcelableProxy, new HashMap<ByteBuffer,byte[]>(), null);
     }
 
     public static CryptoInputParcel createCryptoInputParcel(Date signatureTime, boolean cachePassphrase) {
@@ -97,11 +101,11 @@ public abstract class CryptoInputParcel implements Parcelable {
             signatureTime = new Date();
         }
         return new AutoValue_CryptoInputParcel(signatureTime, null, null, cachePassphrase, null,
-                new HashMap<ByteBuffer,byte[]>());
+                new HashMap<ByteBuffer,byte[]>(), null);
     }
 
     public static CryptoInputParcel createCryptoInputParcel(boolean cachePassphrase) {
-        return new AutoValue_CryptoInputParcel(null, null, null, cachePassphrase, null, new HashMap<ByteBuffer,byte[]>());
+        return new AutoValue_CryptoInputParcel(null, null, null, cachePassphrase, null, new HashMap<ByteBuffer,byte[]>(), null);
     }
 
     // TODO get rid of this!
@@ -112,7 +116,7 @@ public abstract class CryptoInputParcel implements Parcelable {
         newCryptoData = Collections.unmodifiableMap(newCryptoData);
 
         return new AutoValue_CryptoInputParcel(getSignatureTime(), getPassphrase(), getPassphraseSubkey(),
-                isCachePassphrase(), getParcelableProxy(), newCryptoData);
+                isCachePassphrase(), getParcelableProxy(), newCryptoData, getSecurityTokenSubkeyId());
     }
 
     @CheckResult
@@ -122,31 +126,37 @@ public abstract class CryptoInputParcel implements Parcelable {
         newCryptoData = Collections.unmodifiableMap(newCryptoData);
 
         return new AutoValue_CryptoInputParcel(getSignatureTime(), getPassphrase(), getPassphraseSubkey(),
-                isCachePassphrase(), getParcelableProxy(), newCryptoData);
+                isCachePassphrase(), getParcelableProxy(), newCryptoData, getSecurityTokenSubkeyId());
+    }
+
+    @CheckResult
+    public CryptoInputParcel withSecurityTokenSubkeyId(long securityTokenSubkeyId) {
+        return new AutoValue_CryptoInputParcel(getSignatureTime(), getPassphrase(), getPassphraseSubkey(),
+                isCachePassphrase(), getParcelableProxy(), getCryptoData(), securityTokenSubkeyId);
     }
 
 
     @CheckResult
     public CryptoInputParcel withPassphrase(Passphrase passphrase, Long subKeyId) {
         return new AutoValue_CryptoInputParcel(getSignatureTime(), passphrase, subKeyId, isCachePassphrase(),
-                getParcelableProxy(), getCryptoData());
+                getParcelableProxy(), getCryptoData(), getSecurityTokenSubkeyId());
     }
 
     @CheckResult
     public CryptoInputParcel withNoCachePassphrase() {
         return new AutoValue_CryptoInputParcel(getSignatureTime(), getPassphrase(), getPassphraseSubkey(),
-                false, getParcelableProxy(), getCryptoData());
+                false, getParcelableProxy(), getCryptoData(), getSecurityTokenSubkeyId());
     }
 
     @CheckResult
     public CryptoInputParcel withSignatureTime(Date signatureTime) {
         return new AutoValue_CryptoInputParcel(signatureTime, getPassphrase(), getPassphraseSubkey(),
-                isCachePassphrase(), getParcelableProxy(), getCryptoData());
+                isCachePassphrase(), getParcelableProxy(), getCryptoData(), getSecurityTokenSubkeyId());
     }
 
     @CheckResult
     public CryptoInputParcel withParcelableProxy(ParcelableProxy parcelableProxy) {
         return new AutoValue_CryptoInputParcel(getSignatureTime(), getPassphrase(), getPassphraseSubkey(),
-                isCachePassphrase(), parcelableProxy, getCryptoData());
+                isCachePassphrase(), parcelableProxy, getCryptoData(), getSecurityTokenSubkeyId());
     }
 }

@@ -29,6 +29,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.os.IBinder;
+import androidx.annotation.Nullable;
 
 import org.bouncycastle.bcpg.HashAlgorithmTags;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
@@ -46,6 +47,7 @@ import org.sufficientlysecure.keychain.daos.KeyRepository.NotFoundException;
 import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.operations.results.OperationResult.LogEntryParcel;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKey;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
 import org.sufficientlysecure.keychain.pgp.SshPublicKey;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
 import org.sufficientlysecure.keychain.pgp.exception.PgpKeyNotFoundException;
@@ -123,11 +125,10 @@ public class SshAuthenticationService extends Service {
             return errorIntent;
         }
 
-        // keyid == masterkeyid -> authkeyid
-        // keyId is the pgp master keyId, the keyId used will be the first authentication
-        // key in the keyring designated by the master keyId
+        // EXTRA_KEY_ID may be either a master key id or an authentication subkey id.
+        // For a master key id, keep using the effective authentication subkey for compatibility.
         String keyIdString = data.getStringExtra(SshAuthenticationApi.EXTRA_KEY_ID);
-        long masterKeyId = Long.valueOf(keyIdString);
+        long requestedKeyId = Long.valueOf(keyIdString);
 
         int hashAlgorithmTag = getHashAlgorithm(data);
         if (hashAlgorithmTag == HASHALGORITHM_NONE) {
@@ -141,24 +142,22 @@ public class SshAuthenticationService extends Service {
 
         // carries the metadata necessary for authentication
         AuthenticationData.Builder authData = AuthenticationData.builder();
-        authData.setAuthenticationMasterKeyId(masterKeyId);
 
+        AuthenticationKeyReference keyReference;
         long authSubKeyId;
-        int authSubKeyAlgorithm;
-        String authSubKeyCurveOid = null;
         try {
-            // get first usable subkey capable of authentication
-            authSubKeyId = mKeyRepository.getEffectiveAuthenticationKeyId(masterKeyId);
-            // needed for encoding the resulting signature
-            authSubKeyAlgorithm = getPublicKey(masterKeyId).getAlgorithm();
-            if (authSubKeyAlgorithm == PublicKeyAlgorithmTags.ECDSA) {
-                authSubKeyCurveOid = getPublicKey(masterKeyId).getCurveOid();
-            }
+            keyReference = resolveAuthenticationKeyReference(requestedKeyId);
+            authSubKeyId = resolveAuthenticationSubKeyId(keyReference);
         } catch (NotFoundException e) {
             return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
                     "Key for master key id not found", e);
+        } catch (PgpKeyNotFoundException e) {
+            return createExceptionErrorResult(SshAuthenticationApiError.NO_AUTH_KEY,
+                    "Key is not an authentication subkey", e);
         }
 
+        long masterKeyId = keyReference.masterKeyId;
+        authData.setAuthenticationMasterKeyId(masterKeyId);
         authData.setAuthenticationSubKeyId(authSubKeyId);
 
         authData.setAllowedAuthenticationKeyIds(getAllowedKeyIds());
@@ -188,6 +187,15 @@ public class SshAuthenticationService extends Service {
             byte[] rawSignature = authResult.getSignature();
             byte[] sshSignature;
             try {
+                long signingAuthSubKeyId = authSubKeyId;
+                Long tokenSubKeyId = inputParcel.getSecurityTokenSubkeyId();
+                if (tokenSubKeyId != null) {
+                    signingAuthSubKeyId = tokenSubKeyId;
+                }
+                CanonicalizedPublicKey signingKey = getPublicKey(masterKeyId, signingAuthSubKeyId);
+                int authSubKeyAlgorithm = signingKey.getAlgorithm();
+                String authSubKeyCurveOid = authSubKeyAlgorithm == PublicKeyAlgorithmTags.ECDSA
+                        ? signingKey.getCurveOid() : null;
                 switch (authSubKeyAlgorithm) {
                     case PublicKeyAlgorithmTags.EDDSA:
                         sshSignature = SshSignatureConverter.getSshSignatureEdDsa(rawSignature);
@@ -208,6 +216,9 @@ public class SshAuthenticationService extends Service {
             } catch (NoSuchAlgorithmException e) {
                 return createExceptionErrorResult(SshAuthenticationApiError.INTERNAL_ERROR,
                         "Error converting signature", e);
+            } catch (NotFoundException e) {
+                return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
+                        "Signing key not found", e);
             }
             return new SigningResponse(sshSignature).toIntent();
         } else {
@@ -260,18 +271,23 @@ public class SshAuthenticationService extends Service {
     }
 
     private Intent getAuthenticationKey(Intent data) {
-        long masterKeyId = getKeyId(data);
-        if (masterKeyId != Constants.key.none) {
+        long requestedKeyId = getKeyId(data);
+        if (requestedKeyId != Constants.key.none) {
             String description;
 
             try {
-                description = getDescription(masterKeyId);
+                AuthenticationKeyReference keyReference = resolveAuthenticationKeyReference(requestedKeyId);
+                long authSubKeyId = resolveAuthenticationSubKeyId(keyReference);
+                description = getDescription(keyReference, authSubKeyId);
             } catch (NotFoundException e) {
                 return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
                         "Could not create description", e);
+            } catch (PgpKeyNotFoundException e) {
+                return createExceptionErrorResult(SshAuthenticationApiError.NO_AUTH_KEY,
+                        "Key is not an authentication subkey", e);
             }
 
-            return new KeySelectionResponse(String.valueOf(masterKeyId), description).toIntent();
+            return new KeySelectionResponse(String.valueOf(requestedKeyId), description).toIntent();
         } else {
             return redirectToKeySelection(data);
         }
@@ -292,13 +308,15 @@ public class SshAuthenticationService extends Service {
     }
 
     private Intent getAuthenticationPublicKey(Intent data, boolean asSshKey) {
-        long masterKeyId = getKeyId(data);
-        if (masterKeyId != Constants.key.none) {
+        long requestedKeyId = getKeyId(data);
+        if (requestedKeyId != Constants.key.none) {
             try {
+                AuthenticationKeyReference keyReference = resolveAuthenticationKeyReference(requestedKeyId);
+                long authSubKeyId = resolveAuthenticationSubKeyId(keyReference);
                 if (asSshKey) {
-                    return getSSHPublicKey(masterKeyId);
+                    return getSSHPublicKey(keyReference.masterKeyId, authSubKeyId);
                 } else {
-                    return getX509PublicKey(masterKeyId);
+                    return getX509PublicKey(keyReference.masterKeyId, authSubKeyId);
                 }
             } catch (KeyRepository.NotFoundException e) {
                 return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
@@ -316,13 +334,13 @@ public class SshAuthenticationService extends Service {
         }
     }
 
-    private Intent getX509PublicKey(long masterKeyId) throws KeyRepository.NotFoundException, PgpKeyNotFoundException, NoSuchAlgorithmException {
+    private Intent getX509PublicKey(long masterKeyId, long authSubKeyId) throws KeyRepository.NotFoundException, PgpKeyNotFoundException, NoSuchAlgorithmException {
         byte[] encodedPublicKey;
         int algorithm;
 
         PublicKey publicKey;
         try {
-            publicKey = getPublicKey(masterKeyId).getJcaPublicKey();
+            publicKey = getPublicKey(masterKeyId, authSubKeyId).getJcaPublicKey();
         } catch (PgpGeneralException e) { // this should probably never happen
             return createExceptionErrorResult(SshAuthenticationApiError.GENERIC_ERROR,
                     "Error converting public key", e);
@@ -350,8 +368,8 @@ public class SshAuthenticationService extends Service {
         }
     }
 
-    private Intent getSSHPublicKey(long masterKeyId) throws KeyRepository.NotFoundException {
-        CanonicalizedPublicKey publicKey = getPublicKey(masterKeyId);
+    private Intent getSSHPublicKey(long masterKeyId, long authSubKeyId) throws KeyRepository.NotFoundException {
+        CanonicalizedPublicKey publicKey = getPublicKey(masterKeyId, authSubKeyId);
 
         SshPublicKey sshPublicKey = new SshPublicKey(publicKey);
         String sshPublicKeyBlob;
@@ -365,24 +383,68 @@ public class SshAuthenticationService extends Service {
         return new SshPublicKeyResponse(sshPublicKeyBlob).toIntent();
     }
 
-    private CanonicalizedPublicKey getPublicKey(long masterKeyId) throws NotFoundException {
-        KeyRepository keyRepository = KeyRepository.create(getApplicationContext());
-        long authKeyId = keyRepository.getEffectiveAuthenticationKeyId(masterKeyId);
-        return keyRepository.getCanonicalizedPublicKeyRing(masterKeyId).getPublicKey(authKeyId);
+    private CanonicalizedPublicKey getPublicKey(long masterKeyId, long authSubKeyId) throws NotFoundException {
+        CanonicalizedPublicKeyRing publicKeyRing =
+                mKeyRepository.getCanonicalizedPublicKeyRing(masterKeyId);
+        if (publicKeyRing == null) {
+            throw new NotFoundException("Key ring not found");
+        }
+        CanonicalizedPublicKey publicKey = publicKeyRing.getPublicKey(authSubKeyId);
+        if (publicKey == null) {
+            throw new NotFoundException("Authentication key not found in key ring");
+        }
+        return publicKey;
     }
 
-    private String getDescription(long masterKeyId) throws NotFoundException {
-        UnifiedKeyInfo unifiedKeyInfo = mKeyRepository.getUnifiedKeyInfo(masterKeyId);
+    private AuthenticationKeyReference resolveAuthenticationKeyReference(long requestedKeyId)
+            throws NotFoundException, PgpKeyNotFoundException {
+        Long masterKeyId = mKeyRepository.getMasterKeyIdBySubkeyId(requestedKeyId);
+        if (masterKeyId != null && masterKeyId != Constants.key.none && masterKeyId != requestedKeyId) {
+            CanonicalizedPublicKeyRing publicKeyRing =
+                    mKeyRepository.getCanonicalizedPublicKeyRing(masterKeyId);
+            if (publicKeyRing == null) {
+                throw new NotFoundException("Key ring not found");
+            }
+            CanonicalizedPublicKey publicKey = publicKeyRing.getPublicKey(requestedKeyId);
+            if (publicKey == null || !publicKey.canAuthenticate()) {
+                throw new PgpKeyNotFoundException("Key is not an authentication subkey");
+            }
+            if (publicKeyRing.isRevoked() || publicKeyRing.isExpired()
+                    || publicKey.isRevoked() || publicKey.isExpired()) {
+                throw new PgpKeyNotFoundException("Authentication subkey is revoked or expired");
+            }
+            return new AuthenticationKeyReference(masterKeyId, requestedKeyId);
+        }
+        return new AuthenticationKeyReference(requestedKeyId, null);
+    }
+
+    private long resolveAuthenticationSubKeyId(AuthenticationKeyReference keyReference)
+            throws NotFoundException {
+        if (keyReference.authSubKeyId != null) {
+            return keyReference.authSubKeyId;
+        }
+        return mKeyRepository.getEffectiveAuthenticationKeyId(keyReference.masterKeyId);
+    }
+
+    private String getDescription(AuthenticationKeyReference keyReference, long authSubKeyId)
+            throws NotFoundException {
+        UnifiedKeyInfo unifiedKeyInfo = mKeyRepository.getUnifiedKeyInfo(keyReference.masterKeyId);
         if (unifiedKeyInfo == null) {
             throw new NotFoundException("Key not found");
         }
 
-        String description = "";
-        long authSubKeyId = mKeyRepository.getEffectiveAuthenticationKeyId(masterKeyId);
-        description += unifiedKeyInfo.user_id();
-        description += " (" + Long.toHexString(authSubKeyId) + ")";
+        return unifiedKeyInfo.user_id() + " (" + Long.toHexString(authSubKeyId) + ")";
+    }
 
-        return description;
+    private static class AuthenticationKeyReference {
+        final long masterKeyId;
+        @Nullable
+        final Long authSubKeyId;
+
+        AuthenticationKeyReference(long masterKeyId, @Nullable Long authSubKeyId) {
+            this.masterKeyId = masterKeyId;
+            this.authSubKeyId = authSubKeyId;
+        }
     }
 
     private HashSet<Long> getAllowedKeyIds() {

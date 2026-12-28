@@ -70,23 +70,38 @@ public class RequiredInputParcel implements Parcelable {
 
     private long[] mMasterKeyIds;
     private long[] mSubKeyIds;
+    private byte[] mAuthChallenge;
 
     public boolean mSkipCaching = false;
 
     private RequiredInputParcel(RequiredInputType type, byte[][] inputData,
             int[] signAlgos, Date signatureTime, long[] masterKeyIds, long[] subKeyIds) {
+        this(type, inputData, signAlgos, signatureTime, masterKeyIds, subKeyIds, null);
+    }
+
+    private RequiredInputParcel(RequiredInputType type, byte[][] inputData,
+            int[] signAlgos, Date signatureTime, long[] masterKeyIds, long[] subKeyIds,
+            byte[] authChallenge) {
         mType = type;
         mInputData = inputData;
         mSignAlgos = signAlgos;
         mSignatureTime = signatureTime;
         mMasterKeyIds = masterKeyIds;
         mSubKeyIds = subKeyIds;
+        mAuthChallenge = authChallenge;
     }
 
     private RequiredInputParcel(RequiredInputType type, byte[][] inputData,
             int[] signAlgos, Date signatureTime, Long masterKeyId, Long subKeyId) {
-        this(type, inputData, signAlgos, signatureTime, masterKeyId != null ? new long[] { masterKeyId } : null,
-                subKeyId != null ? new long[] { subKeyId } : null);
+        this(type, inputData, signAlgos, signatureTime, masterKeyId, subKeyId, null);
+    }
+
+    private RequiredInputParcel(RequiredInputType type, byte[][] inputData,
+            int[] signAlgos, Date signatureTime, Long masterKeyId, Long subKeyId, byte[] authChallenge) {
+        this(type, inputData, signAlgos, signatureTime,
+                masterKeyId != null ? new long[] { masterKeyId } : null,
+                subKeyId != null ? new long[] { subKeyId } : null,
+                authChallenge);
     }
 
     public RequiredInputParcel(Parcel source) {
@@ -118,7 +133,7 @@ public class RequiredInputParcel implements Parcelable {
         mMasterKeyIds = source.readInt() != 0 ? source.createLongArray() : null;
         mSubKeyIds = source.readInt() != 0 ? source.createLongArray() : null;
         mSkipCaching = source.readInt() != 0;
-
+        mAuthChallenge = source.createByteArray();
     }
 
     public Long getMasterKeyId() {
@@ -135,6 +150,10 @@ public class RequiredInputParcel implements Parcelable {
 
     public long[] getSubKeyIds() {
         return mSubKeyIds;
+    }
+
+    public byte[] getAuthChallenge() {
+        return mAuthChallenge;
     }
 
     public static RequiredInputParcel createRetryUploadOperation() {
@@ -157,9 +176,15 @@ public class RequiredInputParcel implements Parcelable {
     public static RequiredInputParcel createSecurityTokenAuthenticationOperation(
             long masterKeyId, long subKeyId,
             byte[] inputHash, int signAlgo) {
+        return createSecurityTokenAuthenticationOperation(masterKeyId, subKeyId, inputHash, signAlgo, null);
+    }
+
+    public static RequiredInputParcel createSecurityTokenAuthenticationOperation(
+            long masterKeyId, long subKeyId,
+            byte[] inputHash, int signAlgo, byte[] authChallenge) {
         return new RequiredInputParcel(RequiredInputType.SECURITY_TOKEN_AUTH,
                 new byte[][] { inputHash }, new int[] { signAlgo },
-                null, masterKeyId, subKeyId);
+                null, masterKeyId, subKeyId, authChallenge);
     }
 
     public static RequiredInputParcel createSecurityTokenDecryptOperation(
@@ -258,7 +283,7 @@ public class RequiredInputParcel implements Parcelable {
             dest.writeInt(0);
         }
         dest.writeInt(mSkipCaching ? 1 : 0);
-
+        dest.writeByteArray(mAuthChallenge);
     }
 
     public static final Creator<RequiredInputParcel> CREATOR = new Creator<RequiredInputParcel>() {
