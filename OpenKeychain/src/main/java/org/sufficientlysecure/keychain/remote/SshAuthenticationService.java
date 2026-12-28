@@ -131,8 +131,7 @@ public class SshAuthenticationService extends Service {
 
         // EXTRA_KEY_ID may be either a master key id or an authentication subkey id.
         // For a master key id, keep using the effective authentication subkey for compatibility.
-        String keyIdString = data.getStringExtra(SshAuthenticationApi.EXTRA_KEY_ID);
-        long requestedKeyId = Long.valueOf(keyIdString);
+        long requestedKeyId = getKeyId(data);
 
         int hashAlgorithmTag = getHashAlgorithm(data);
         if (hashAlgorithmTag == HASHALGORITHM_NONE) {

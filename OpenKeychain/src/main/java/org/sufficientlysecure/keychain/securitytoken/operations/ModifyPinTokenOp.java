@@ -56,7 +56,7 @@ public class ModifyPinTokenOp {
     private void modifyPw1PinWithEffectiveAdminPin(Passphrase effectiveAdminPin, byte[] newPin) throws IOException {
         connection.verifyAdminPin(effectiveAdminPin);
 
-        int maxPw1Length = connection.getOpenPgpCapabilities().getPw3MaxLength();
+        int maxPw1Length = connection.getOpenPgpCapabilities().getPw1MaxLength();
         if (newPin.length < 6 || newPin.length > maxPw1Length) {
             throw new IOException("Invalid PIN length");
         }

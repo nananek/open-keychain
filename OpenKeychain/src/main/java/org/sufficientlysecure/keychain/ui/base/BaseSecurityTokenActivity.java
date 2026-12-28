@@ -410,12 +410,12 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
 
                     // hook to do something different when PIN is wrong
                     notifySecurityTokenPinError(getString(R.string.security_token_error_security_not_satisfied), tokeninfo);
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Selected file in termination state */
                 case 0x6285: {
                     onSecurityTokenError(getString(R.string.security_token_error_terminated));
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Wrong length (Lc and/or Le) */
                 // NOTE: Used in ykneo-openpgp < 1.0.10 for too short PIN, changed in 1.0.11 to 0x6A80 for too short PIN
@@ -423,37 +423,37 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
                 case 0x6700: {
                     // hook to do something different when PIN is wrong
                     notifySecurityTokenPinError(getString(R.string.security_token_error_wrong_length), null);
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Incorrect parameters in the data field */
                 // NOTE: Used in ykneo-openpgp >= 1.0.11 for too short PIN
                 case 0x6A80: {
                     // hook to do something different when PIN is wrong
                     notifySecurityTokenPinError(getString(R.string.security_token_error_bad_data), null);
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Authentication method blocked, PW blocked (error counter zero) */
                 case 0x6983: {
                     onSecurityTokenError(getString(R.string.security_token_error_authentication_blocked));
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Condition of use not satisfied */
                 case 0x6985: {
                     onSecurityTokenError(getString(R.string.security_token_error_conditions_not_satisfied));
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: SM data objects incorrect (e.g. wrong TLV-structure in command data) */
                 // NOTE: 6A88 is "Not Found" in the spec, but ykneo-openpgp also returns 6A83 for this in some cases.
                 case 0x6A88:
                 case 0x6A83: {
                     onSecurityTokenError(getString(R.string.security_token_error_data_not_found));
-                    break;
+                    return;
                 }
                 // 6F00 is a JavaCard proprietary status code, SW_UNKNOWN, and usually represents an
                 // unhandled exception on the security token.
                 case 0x6F00: {
                     onSecurityTokenError(getString(R.string.security_token_error_unknown));
-                    break;
+                    return;
                 }
                 // 6A82 app not installed on security token!
                 case 0x6A82: {
@@ -474,26 +474,26 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
                 /* OpenPGP Card Spec: Last command of the chain expected */
                 case 0x6883: {
                     onSecurityTokenError(getString(R.string.security_token_error_chaining_error));
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Wrong parameters P1-P2 */
                 case 0x6B00: {
                     onSecurityTokenError(getString(R.string.security_token_error_header, "P1/P2"));
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Instruction (INS) not supported */
                 case 0x6D00: {
                     onSecurityTokenError(getString(R.string.security_token_error_header, "INS"));
-                    break;
+                    return;
                 }
                 /* OpenPGP Card Spec: Class (CLA) not supported */
                 case 0x6E00: {
                     onSecurityTokenError(getString(R.string.security_token_error_header, "CLA"));
-                    break;
+                    return;
                 }
                 default: {
                     onSecurityTokenError(getString(R.string.security_token_error, e.getMessage()));
-                    break;
+                    return;
                 }
             }
         }

@@ -41,28 +41,6 @@ class Block {
         }
     }
 
-    /*
-    protected Block(BlockChecksumType checksumType, byte nad, byte pcb, byte[] apdu, int offset, int length)
-            throws UsbTransportException {
-        apdu = Arrays.copyOfRange(apdu, offset, offset + length);
-
-        this.checksumType = checksumType;
-        if (apdu.length > MAX_PAYLOAD_LEN) {
-            throw new UsbTransportException("APDU is too long; should be split");
-        }
-        blockData = Arrays.concatenate(
-                new byte[]{nad, pcb, (byte) apdu.length},
-                apdu,
-                new byte[checksumType.getLength()]);
-
-        int checksumOffset = blockData.length - checksumType.getLength();
-        byte[] checksum = checksumType.computeChecksum(blockData, 0, checksumOffset);
-
-        System.arraycopy(checksum, 0, blockData, checksumOffset, checksumType.getLength());
-    }
-    */
-
-//    /*
     Block(BlockChecksumAlgorithm checksumType, byte nad, byte pcb, byte[] apdu, int offset, int length)
             throws UsbTransportException {
         this.checksumType = checksumType;
