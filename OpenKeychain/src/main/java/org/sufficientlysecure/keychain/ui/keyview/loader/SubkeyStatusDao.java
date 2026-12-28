@@ -209,6 +209,10 @@ public class SubkeyStatusDao {
             return mCreation.after(other.mCreation);
         }
 
+        /**
+         * UI display/sorting predicate only: revoked or expired. This intentionally omits
+         * security and validFrom checks; operation availability is governed by validKeys.
+         */
         public boolean isValid() {
             return !mIsRevoked && !mIsExpired;
         }

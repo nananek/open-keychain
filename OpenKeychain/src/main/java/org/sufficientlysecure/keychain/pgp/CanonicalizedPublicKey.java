@@ -231,7 +231,14 @@ public class CanonicalizedPublicKey extends UncachedPublicKey {
         return super.getKeyUsage();
     }
 
-    /** Returns whether this key is valid, ie not expired or revoked. */
+    /**
+     * Returns whether this key is valid at the PGP level: not expired or revoked, and for a
+     * subkey, not bound by a future-dated binding signature.
+     *
+     * This intentionally does not check {@link #isSecure()} or the database-level validFrom
+     * column. Operation eligibility in SQL queries is governed by the validKeys view, which
+     * additionally requires is_secure = 1 and binding-signature time <= now.
+     */
     public boolean isValid() {
         return !isRevoked() && !isExpired() && !hasFutureSigningDate();
     }

@@ -24,7 +24,6 @@ import androidx.lifecycle.LifecycleOwner;
 import android.content.Context;
 import androidx.recyclerview.widget.RecyclerView.Adapter;
 
-import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.remote.AutocryptInteractor;
 import org.sufficientlysecure.keychain.remote.ui.dialog.RemoteDeduplicateActivity.DeduplicateViewModel;
@@ -63,19 +62,8 @@ class RemoteDeduplicatePresenter {
 
     private void onLoadKeyInfos(List<UnifiedKeyInfo> data) {
         if (keyChoiceAdapter == null) {
-            keyChoiceAdapter = KeyChoiceAdapter.createSingleChoiceAdapter(context, data, (keyInfo -> {
-                if (keyInfo.is_revoked()) {
-                    return R.string.keychoice_revoked;
-                } else if (keyInfo.is_expired()) {
-                    return R.string.keychoice_expired;
-                } else if (!keyInfo.is_secure()) {
-                    return R.string.keychoice_insecure;
-                } else if (!keyInfo.has_encrypt_key()) {
-                    return R.string.keychoice_cannot_encrypt;
-                } else {
-                    return null;
-                }
-            }));
+            keyChoiceAdapter = KeyChoiceAdapter.createSingleChoiceAdapter(context, data,
+                    KeyChoiceAdapter.createKeyDisabledPredicate(KeyChoiceAdapter.KeyPurpose.ENCRYPT));
             view.setKeyListAdapter(keyChoiceAdapter);
         } else {
             keyChoiceAdapter.setUnifiedKeyInfoItems(data);

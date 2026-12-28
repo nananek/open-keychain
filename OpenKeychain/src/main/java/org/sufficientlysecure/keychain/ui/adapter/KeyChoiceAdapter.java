@@ -36,6 +36,55 @@ public class KeyChoiceAdapter extends FlexibleAdapter<KeyChoiceItem> {
     private Integer activeItem;
     private KeyInfoFormatter keyInfoFormatter;
 
+    public enum KeyPurpose {
+        ENCRYPT(R.string.keychoice_cannot_encrypt),
+        SIGN(R.string.keychoice_cannot_sign),
+        AUTHENTICATE(R.string.keychoice_cannot_auth);
+
+        @StringRes
+        final int cannotUseStringRes;
+
+        KeyPurpose(@StringRes int cannotUseStringRes) {
+            this.cannotUseStringRes = cannotUseStringRes;
+        }
+    }
+
+    public static KeyDisabledPredicate createKeyDisabledPredicate(KeyPurpose purpose) {
+        return keyInfo -> getDisabledString(keyInfo, purpose);
+    }
+
+    @StringRes
+    @Nullable
+    public static Integer getDisabledString(UnifiedKeyInfo keyInfo, KeyPurpose purpose) {
+        if (keyInfo.is_revoked()) {
+            return R.string.keychoice_revoked;
+        }
+        if (keyInfo.is_expired()) {
+            return R.string.keychoice_expired;
+        }
+        if (!keyInfo.is_secure()) {
+            return R.string.keychoice_insecure;
+        }
+        boolean hasCapability;
+        switch (purpose) {
+            case ENCRYPT:
+                hasCapability = keyInfo.has_encrypt_key();
+                break;
+            case SIGN:
+                hasCapability = keyInfo.has_sign_key();
+                break;
+            case AUTHENTICATE:
+                hasCapability = keyInfo.has_auth_key();
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown key purpose: " + purpose);
+        }
+        if (!hasCapability) {
+            return purpose.cannotUseStringRes;
+        }
+        return null;
+    }
+
     public static KeyChoiceAdapter createSingleClickableAdapter(Context context, List<UnifiedKeyInfo> items,
             OnKeyClickListener onKeyClickListener,
             KeyDisabledPredicate keyDisabledPredicate) {
