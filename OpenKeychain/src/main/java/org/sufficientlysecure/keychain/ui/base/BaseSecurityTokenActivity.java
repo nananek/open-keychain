@@ -19,6 +19,8 @@ package org.sufficientlysecure.keychain.ui.base;
 
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -28,6 +30,7 @@ import android.nfc.Tag;
 import android.nfc.TagLostException;
 import android.os.AsyncTask;
 import android.os.Bundle;
+import androidx.annotation.Nullable;
 
 import nordpol.android.TagDispatcher;
 import nordpol.android.TagDispatcherBuilder;
@@ -37,12 +40,14 @@ import org.sufficientlysecure.keychain.securitytoken.NfcTransport;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenConnection;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo.TokenType;
+import org.sufficientlysecure.keychain.securitytoken.TokenPinResolver;
 import org.sufficientlysecure.keychain.securitytoken.Transport;
 import org.sufficientlysecure.keychain.securitytoken.UsbConnectionDispatcher;
 import org.sufficientlysecure.keychain.securitytoken.usb.UnsupportedUsbTokenException;
 import org.sufficientlysecure.keychain.securitytoken.usb.UsbTransport;
 import org.sufficientlysecure.keychain.securitytoken.usb.UsbTransportException;
 import org.sufficientlysecure.keychain.service.PassphraseCacheService;
+import org.sufficientlysecure.keychain.service.TokenPinCache;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.ui.CreateKeyActivity;
@@ -52,6 +57,7 @@ import org.sufficientlysecure.keychain.ui.dialog.FidesmoPgpInstallDialog;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 import org.sufficientlysecure.keychain.ui.util.Notify.Style;
 import org.sufficientlysecure.keychain.util.Passphrase;
+import org.sufficientlysecure.keychain.util.Preferences;
 import timber.log.Timber;
 
 
@@ -68,6 +74,49 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
 
     protected SecurityTokenInfo tokenInfo;
     private Passphrase mCachedPin;
+    @Nullable
+    private byte[] mCachedPinTokenAid;
+    private boolean mCachedPinFromCache;
+    @Nullable
+    private byte[] mPendingTokenPinAid;
+    @Nullable
+    private RequiredInputParcel mTokenPinRequiredInput;
+    @Nullable
+    private byte[] mActiveTokenAid;
+
+    private static final class TokenOperationOutcome {
+        @Nullable
+        private final IOException error;
+        private final boolean pinRequired;
+        @Nullable
+        private final byte[] tokenAid;
+        @Nullable
+        private final Passphrase usedPin;
+        private final boolean usedPinFromCache;
+
+        private TokenOperationOutcome(@Nullable IOException error, boolean pinRequired,
+                @Nullable byte[] tokenAid, @Nullable Passphrase usedPin,
+                boolean usedPinFromCache) {
+            this.error = error;
+            this.pinRequired = pinRequired;
+            this.tokenAid = tokenAid;
+            this.usedPin = usedPin;
+            this.usedPinFromCache = usedPinFromCache;
+        }
+
+        static TokenOperationOutcome success(@Nullable byte[] tokenAid,
+                @Nullable Passphrase usedPin, boolean usedPinFromCache) {
+            return new TokenOperationOutcome(null, false, tokenAid, usedPin, usedPinFromCache);
+        }
+
+        static TokenOperationOutcome pinRequired(byte[] tokenAid) {
+            return new TokenOperationOutcome(null, true, tokenAid, null, false);
+        }
+
+        static TokenOperationOutcome error(IOException error, @Nullable byte[] tokenAid) {
+            return new TokenOperationOutcome(error, false, tokenAid, null, false);
+        }
+    }
 
     /**
      * Override to change UI before SecurityToken handling (UI thread)
@@ -106,6 +155,26 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
         onSecurityTokenError(error);
     }
 
+    private void notifySecurityTokenPinError(String error, @Nullable SecurityTokenInfo tokeninfo) {
+        clearCachedPinForActiveToken(tokeninfo);
+        onSecurityTokenPinError(error, tokeninfo);
+    }
+
+    private void clearCachedPinForActiveToken(@Nullable SecurityTokenInfo tokeninfo) {
+        byte[] tokenAid = mActiveTokenAid;
+        if (tokenAid == null && tokeninfo != null) {
+            tokenAid = tokeninfo.getAid();
+        }
+        if (tokenAid != null && tokenAid.length > 0) {
+            PassphraseCacheService.clearCachedTokenPin(this, tokenAid);
+        }
+        mCachedPin = null;
+        mCachedPinTokenAid = null;
+        mCachedPinFromCache = false;
+        mPendingTokenPinAid = null;
+        mActiveTokenAid = null;
+    }
+
     private void nfcTagDiscovered(Tag tag) {
         // Actual NFC operations are executed in doInBackground to not block the UI thread
         if (!mTagHandlingEnabled) {
@@ -131,10 +200,15 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
             return;
         }
 
+        final Passphrase candidatePin = mCachedPin;
+        final byte[] candidatePinTokenAid = mCachedPinTokenAid != null
+                ? mCachedPinTokenAid.clone() : null;
+        final boolean candidatePinFromCache = mCachedPinFromCache;
+        final boolean requiresPin = requiresSecurityTokenPin();
         final SecurityTokenConnection stConnection =
-                SecurityTokenConnection.getInstanceForTransport(transport, mCachedPin);
+                SecurityTokenConnection.getInstanceForTransport(transport, null);
 
-        new AsyncTask<Void, Void, IOException>() {
+        new AsyncTask<Void, Void, TokenOperationOutcome>() {
             @Override
             protected void onPreExecute() {
                 super.onPreExecute();
@@ -142,30 +216,86 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
             }
 
             @Override
-            protected IOException doInBackground(Void... params) {
+            protected TokenOperationOutcome doInBackground(Void... params) {
+                byte[] tokenAid = null;
                 try {
                     stConnection.connectIfNecessary(getBaseContext());
+                    byte[] rawTokenAid = stConnection.getOpenPgpCapabilities().getAid();
+                    if (rawTokenAid == null || rawTokenAid.length == 0) {
+                        throw new IOException("Security token AID unavailable");
+                    }
+                    tokenAid = rawTokenAid.clone();
+
+                    Passphrase usedPin = null;
+                    boolean usedPinFromCache = false;
+                    if (requiresPin) {
+                        Passphrase cachedPinForToken = null;
+                        try {
+                            cachedPinForToken = PassphraseCacheService.getCachedTokenPin(
+                                    getBaseContext(), tokenAid);
+                        } catch (PassphraseCacheService.KeyNotFoundException e) {
+                            // treat cache lookup failure as no cached PIN
+                        }
+                        TokenPinResolver.Decision decision = TokenPinResolver.resolve(
+                                tokenAid, candidatePin, candidatePinTokenAid,
+                                candidatePinFromCache, cachedPinForToken);
+                        if (!decision.hasPin()) {
+                            stConnection.disconnect();
+                            return TokenOperationOutcome.pinRequired(tokenAid);
+                        }
+                        usedPin = decision.getPin();
+                        usedPinFromCache = decision.isFromCache();
+                        stConnection.updateCachedPin(usedPin);
+                    }
 
                     handleSecurityToken(stConnection);
+                    return TokenOperationOutcome.success(tokenAid, usedPin, usedPinFromCache);
                 } catch (IOException e) {
-                    return e;
+                    return TokenOperationOutcome.error(e, tokenAid);
                 }
-
-                return null;
             }
 
             @Override
-            protected void onPostExecute(IOException exception) {
-                super.onPostExecute(exception);
+            protected void onPostExecute(TokenOperationOutcome outcome) {
+                super.onPostExecute(outcome);
 
-                if (exception != null) {
-                    handleSecurityTokenError(stConnection, exception);
+                mActiveTokenAid = outcome.tokenAid != null ? outcome.tokenAid.clone() : null;
+
+                if (outcome.pinRequired) {
+                    onTokenPinRequired(outcome.tokenAid);
+                    return;
+                }
+
+                if (outcome.usedPin != null && outcome.tokenAid != null
+                        && !outcome.usedPinFromCache && stConnection.isPw1PinVerified()) {
+                    cacheTokenPin(outcome.tokenAid, outcome.usedPin);
+                }
+
+                if (outcome.error != null) {
+                    handleSecurityTokenError(stConnection, outcome.error);
                     return;
                 }
 
                 onSecurityTokenPostExecute(stConnection);
             }
         }.execute();
+    }
+
+    private boolean requiresSecurityTokenPin() {
+        return mTokenPinRequiredInput != null;
+    }
+
+    private void cacheTokenPin(byte[] tokenAid, Passphrase pin) {
+        int timeToLiveSeconds = Preferences.getPreferences(this).getCacheTtlSeconds();
+        String label = getString(R.string.label_pin) + " " + TokenPinCache.keyForAid(tokenAid);
+        PassphraseCacheService.addCachedTokenPin(this, tokenAid, pin, label, timeToLiveSeconds);
+    }
+
+    protected void onTokenPinRequired(byte[] tokenAid) {
+        mCachedPin = null;
+        mCachedPinTokenAid = null;
+        mCachedPinFromCache = false;
+        launchTokenPinDialog(tokenAid);
     }
 
     protected void pauseTagHandling() {
@@ -260,7 +390,7 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
                     // don't care
                 }
                 // hook to do something different when PIN is wrong
-                onSecurityTokenPinError(
+                notifySecurityTokenPinError(
                         getResources().getQuantityString(R.plurals.security_token_error_pin, tries, tries), tokeninfo);
                 return;
             }
@@ -279,7 +409,7 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
                     }
 
                     // hook to do something different when PIN is wrong
-                    onSecurityTokenPinError(getString(R.string.security_token_error_security_not_satisfied), tokeninfo);
+                    notifySecurityTokenPinError(getString(R.string.security_token_error_security_not_satisfied), tokeninfo);
                     break;
                 }
                 /* OpenPGP Card Spec: Selected file in termination state */
@@ -292,14 +422,14 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
                 // https://github.com/Yubico/ykneo-openpgp/commit/b49ce8241917e7c087a4dab7b2c755420ff4500f
                 case 0x6700: {
                     // hook to do something different when PIN is wrong
-                    onSecurityTokenPinError(getString(R.string.security_token_error_wrong_length), null);
+                    notifySecurityTokenPinError(getString(R.string.security_token_error_wrong_length), null);
                     break;
                 }
                 /* OpenPGP Card Spec: Incorrect parameters in the data field */
                 // NOTE: Used in ykneo-openpgp >= 1.0.11 for too short PIN
                 case 0x6A80: {
                     // hook to do something different when PIN is wrong
-                    onSecurityTokenPinError(getString(R.string.security_token_error_bad_data), null);
+                    notifySecurityTokenPinError(getString(R.string.security_token_error_bad_data), null);
                     break;
                 }
                 /* OpenPGP Card Spec: Authentication method blocked, PW blocked (error counter zero) */
@@ -398,23 +528,55 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
     }
 
     protected void obtainSecurityTokenPin(RequiredInputParcel requiredInput) {
-        try {
-            Passphrase passphrase = PassphraseCacheService.getCachedPassphrase(this,
-                    requiredInput.getMasterKeyId(), requiredInput.getSubKeyId());
-            if (passphrase != null) {
-                mCachedPin = passphrase;
-                return;
-            }
-
-            Intent intent = new Intent(this, PassphraseDialogActivity.class);
-            intent.putExtra(PassphraseDialogActivity.EXTRA_REQUIRED_INPUT,
-                    RequiredInputParcel.createRequiredPassphrase(requiredInput));
-            startActivityForResult(intent, REQUEST_CODE_PIN);
-        } catch (PassphraseCacheService.KeyNotFoundException e) {
-            throw new AssertionError(
-                    "tried to find passphrase for non-existing key. this is a programming error!");
+        mTokenPinRequiredInput = requiredInput;
+        if (mCachedPin != null) {
+            return;
         }
 
+        List<TokenPinCache.Entry> cachedTokenPins;
+        try {
+            cachedTokenPins = PassphraseCacheService.getCachedTokenPins(this);
+        } catch (PassphraseCacheService.KeyNotFoundException e) {
+            cachedTokenPins = Collections.emptyList();
+        }
+
+        if (cachedTokenPins.size() == 1) {
+            TokenPinCache.Entry entry = cachedTokenPins.get(0);
+            mCachedPin = entry.getPassphrase();
+            mCachedPinTokenAid = entry.getTokenAid();
+            mCachedPinFromCache = true;
+            return;
+        }
+        if (!cachedTokenPins.isEmpty()) {
+            // Multiple tokens are cached; defer selection until the tapped token AID is known.
+            return;
+        }
+
+        launchTokenPinDialog(null);
+    }
+
+    protected boolean isSecurityTokenPinReadyForTap() {
+        if (mCachedPin != null) {
+            return true;
+        }
+        try {
+            return !PassphraseCacheService.getCachedTokenPins(this).isEmpty();
+        } catch (PassphraseCacheService.KeyNotFoundException e) {
+            return false;
+        }
+    }
+
+    private void launchTokenPinDialog(@Nullable byte[] tokenAid) {
+        if (mTokenPinRequiredInput == null) {
+            throw new AssertionError("no security token PIN operation prepared");
+        }
+        mPendingTokenPinAid = tokenAid != null ? tokenAid.clone() : null;
+
+        RequiredInputParcel pinInput = RequiredInputParcel.createRequiredPassphrase(mTokenPinRequiredInput);
+        pinInput.mSkipCaching = true;
+        Intent intent = new Intent(this, PassphraseDialogActivity.class);
+        intent.putExtra(PassphraseDialogActivity.EXTRA_REQUIRED_INPUT, pinInput);
+        startActivityForResult(intent, REQUEST_CODE_PIN);
     }
 
     @Override
@@ -428,6 +590,9 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
                 }
                 CryptoInputParcel input = data.getParcelableExtra(PassphraseDialogActivity.RESULT_CRYPTO_INPUT);
                 mCachedPin = input.getPassphrase();
+                mCachedPinTokenAid = mPendingTokenPinAid != null ? mPendingTokenPinAid.clone() : null;
+                mCachedPinFromCache = false;
+                mPendingTokenPinAid = null;
                 break;
             }
             default:

@@ -165,16 +165,15 @@ public class SecurityTokenOperationActivity extends BaseSecurityTokenActivity {
     }
 
     private void checkPinAvailability() {
-        try {
-            Passphrase passphrase = PassphraseCacheService.getCachedPassphrase(this,
-                    mRequiredInput.getMasterKeyId(), mRequiredInput.getSubKeyId());
-            if (passphrase != null) {
-                checkDeviceConnection();
-            }
-        } catch (PassphraseCacheService.KeyNotFoundException e) {
-            throw new AssertionError(
-                    "tried to find passphrase for non-existing key. this is a programming error!");
+        if (isSecurityTokenPinReadyForTap()) {
+            checkDeviceConnection();
         }
+    }
+
+    @Override
+    protected void onTokenPinRequired(byte[] tokenAid) {
+        vAnimator.setDisplayedChild(0);
+        super.onTokenPinRequired(tokenAid);
     }
 
     @Override
@@ -402,9 +401,5 @@ public class SecurityTokenOperationActivity extends BaseSecurityTokenActivity {
     @Override
     public void onSecurityTokenPinError(String error, SecurityTokenInfo tokeninfo) {
         onSecurityTokenError(error);
-
-        // clear (invalid) passphrase
-        PassphraseCacheService.clearCachedPassphrase(
-                this, mRequiredInput.getMasterKeyId(), mRequiredInput.getSubKeyId());
     }
 }

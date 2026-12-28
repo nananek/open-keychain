@@ -88,6 +88,7 @@ public class ResetAndWipeTokenOpTest {
 
         verify(securityTokenConnection).communicate(reactivate1Apdu);
         verify(securityTokenConnection).communicate(reactivate2Apdu);
+        verify(securityTokenConnection).clearCachedTokenPin();
         verify(securityTokenConnection).refreshConnectionCapabilities();
     }
 

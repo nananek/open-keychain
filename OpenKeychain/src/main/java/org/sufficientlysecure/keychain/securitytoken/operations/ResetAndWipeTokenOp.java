@@ -62,6 +62,7 @@ public class ResetAndWipeTokenOp {
             throw new CardException("Reactivating failed!", response2.getSw());
         }
 
+        connection.clearCachedTokenPin();
         connection.refreshConnectionCapabilities();
     }
 
