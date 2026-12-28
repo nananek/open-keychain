@@ -25,6 +25,7 @@ import android.widget.EditText;
 
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.util.Passphrase;
+import org.sufficientlysecure.keychain.util.PassphraseValidator;
 
 public class EncryptModeSymmetricFragment extends EncryptModeFragment {
 
@@ -79,7 +80,7 @@ public class EncryptModeSymmetricFragment extends EncryptModeFragment {
         try {
             p1 = new Passphrase(mPassphrase.getText());
             p2 = new Passphrase(mPassphraseAgain.getText());
-            if (!p1.equals(p2)) {
+            if (!PassphraseValidator.matches(p1.getCharArray(), p2.getCharArray())) {
                 return null;
             }
             return new Passphrase(mPassphrase.getText());
