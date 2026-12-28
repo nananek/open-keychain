@@ -21,16 +21,12 @@ package org.sufficientlysecure.keychain.ui;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
 
 import android.Manifest;
 import android.annotation.TargetApi;
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -58,12 +54,9 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.openintents.openpgp.util.OpenPgpUtils;
 import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.operations.results.SignEncryptResult;
-import org.sufficientlysecure.keychain.pgp.KeyRing;
-import org.sufficientlysecure.keychain.pgp.PgpSecurityConstants;
 import org.sufficientlysecure.keychain.pgp.PgpSignEncryptData;
 import org.sufficientlysecure.keychain.pgp.SignEncryptParcel;
 import org.sufficientlysecure.keychain.provider.TemporaryFileProvider;
@@ -71,13 +64,11 @@ import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.ui.adapter.SpacesItemDecoration;
 import org.sufficientlysecure.keychain.ui.base.CachingCryptoOperationFragment;
 import org.sufficientlysecure.keychain.ui.dialog.DeleteFileDialogFragment;
+import org.sufficientlysecure.keychain.ui.util.EncryptFragmentHelper;
+import org.sufficientlysecure.keychain.ui.util.EncryptFragmentHelper.AsymmetricKeyPolicy;
 import org.sufficientlysecure.keychain.ui.util.FormattingUtils;
 import org.sufficientlysecure.keychain.ui.util.Notify;
-import org.sufficientlysecure.keychain.ui.util.Notify.ActionListener;
-import org.sufficientlysecure.keychain.ui.util.Notify.Style;
 import org.sufficientlysecure.keychain.util.FileHelper;
-import org.sufficientlysecure.keychain.util.Passphrase;
-import org.sufficientlysecure.keychain.util.PassphraseValidator;
 import org.sufficientlysecure.keychain.util.Preferences;
 import timber.log.Timber;
 
@@ -132,9 +123,7 @@ public class EncryptFilesFragment
     public void onAttach(Context context) {
         super.onAttach(context);
 
-        if ( ! (context instanceof EncryptActivity) ) {
-            throw new AssertionError(context + " must inherit from EncryptionActivity");
-        }
+        EncryptFragmentHelper.checkEncryptActivityContext(context);
     }
 
     /**
@@ -193,30 +182,14 @@ public class EncryptFilesFragment
 
         Bundle args = savedInstanceState == null ? getArguments() : savedInstanceState;
         mDeleteAfterEncrypt = args.getBoolean(ARG_DELETE_AFTER_ENCRYPT, false);
-
-        if (args.containsKey(ARG_USE_ASCII_ARMOR)) {
-            mUseArmor = args.getBoolean(ARG_USE_ASCII_ARMOR, false);
-        } else {
-            mUseArmor = prefs.getUseArmor();
-        }
-
-        if (args.containsKey(ARG_USE_COMPRESSION)) {
-            mUseCompression = args.getBoolean(ARG_USE_COMPRESSION, true);
-        } else {
-            mUseCompression = prefs.getFilesUseCompression();
-        }
-
-        if (args.containsKey(ARG_SELF_ENCRYPT)) {
-            mSelfEncrypt = args.getBoolean(ARG_SELF_ENCRYPT, true);
-        } else {
-            mSelfEncrypt = prefs.getFilesEncryptToSelf();
-        }
-
-        if (args.containsKey(ARG_ENCRYPT_FILENAMES)) {
-            mEncryptFilenames = args.getBoolean(ARG_ENCRYPT_FILENAMES, false);
-        } else {
-            mEncryptFilenames = prefs.getEncryptFilenames();
-        }
+        mUseArmor = EncryptFragmentHelper.readBooleanOption(
+                args, ARG_USE_ASCII_ARMOR, false, prefs.getUseArmor());
+        mUseCompression = EncryptFragmentHelper.readBooleanOption(
+                args, ARG_USE_COMPRESSION, true, prefs.getFilesUseCompression());
+        mSelfEncrypt = EncryptFragmentHelper.readBooleanOption(
+                args, ARG_SELF_ENCRYPT, true, prefs.getFilesEncryptToSelf());
+        mEncryptFilenames = EncryptFragmentHelper.readBooleanOption(
+                args, ARG_ENCRYPT_FILENAMES, false, prefs.getEncryptFilenames());
 
         setHasOptionsMenu(true);
     }
@@ -415,91 +388,31 @@ public class EncryptFilesFragment
     }
 
     public void toggleUseArmor(MenuItem item, final boolean useArmor) {
-
         mUseArmor = useArmor;
-        item.setChecked(useArmor);
-
-        Notify.create(getActivity(), useArmor
-                        ? R.string.snack_armor_on
-                        : R.string.snack_armor_off,
-                Notify.LENGTH_LONG, Style.OK, new ActionListener() {
-                    @Override
-                    public void onAction() {
-                        Preferences.getPreferences(getActivity()).setUseArmor(useArmor);
-                        Notify.create(getActivity(), useArmor
-                                        ? R.string.snack_armor_on
-                                        : R.string.snack_armor_off,
-                                Notify.LENGTH_SHORT, Style.OK, null, R.string.btn_saved)
-                                .show(EncryptFilesFragment.this, false);
-                    }
-                }, R.string.btn_save_default).show(this);
-
+        EncryptFragmentHelper.toggleBooleanOption(this, item, useArmor,
+                R.string.snack_armor_on, R.string.snack_armor_off,
+                () -> Preferences.getPreferences(getActivity()).setUseArmor(useArmor));
     }
 
     public void toggleEnableSelfEncrypt(MenuItem item, final boolean selfEncrypt) {
-
         mSelfEncrypt = selfEncrypt;
-        item.setChecked(selfEncrypt);
-
-        Notify.create(getActivity(), selfEncrypt
-                        ? R.string.snack_self_encrypt_on
-                        : R.string.snack_self_encrypt_off,
-                Notify.LENGTH_LONG, Style.OK, new ActionListener() {
-                    @Override
-                    public void onAction() {
-                        Preferences.getPreferences(getActivity()).setFilesEncryptToSelf(selfEncrypt);
-                        Notify.create(getActivity(), selfEncrypt
-                                        ? R.string.snack_self_encrypt_on
-                                        : R.string.snack_self_encrypt_off,
-                                Notify.LENGTH_SHORT, Style.OK, null, R.string.btn_saved)
-                                .show(EncryptFilesFragment.this, false);
-                    }
-                }, R.string.btn_save_default).show(this);
-
+        EncryptFragmentHelper.toggleBooleanOption(this, item, selfEncrypt,
+                R.string.snack_self_encrypt_on, R.string.snack_self_encrypt_off,
+                () -> Preferences.getPreferences(getActivity()).setFilesEncryptToSelf(selfEncrypt));
     }
 
     public void toggleEnableCompression(MenuItem item, final boolean compress) {
-
         mUseCompression = compress;
-        item.setChecked(compress);
-
-        Notify.create(getActivity(), compress
-                        ? R.string.snack_compression_on
-                        : R.string.snack_compression_off,
-                Notify.LENGTH_LONG, Style.OK, new ActionListener() {
-                    @Override
-                    public void onAction() {
-                        Preferences.getPreferences(getActivity()).setFilesUseCompression(compress);
-                        Notify.create(getActivity(), compress
-                                        ? R.string.snack_compression_on
-                                        : R.string.snack_compression_off,
-                                Notify.LENGTH_SHORT, Style.OK, null, R.string.btn_saved)
-                                .show(EncryptFilesFragment.this, false);
-                    }
-                }, R.string.btn_save_default).show(this);
-
+        EncryptFragmentHelper.toggleBooleanOption(this, item, compress,
+                R.string.snack_compression_on, R.string.snack_compression_off,
+                () -> Preferences.getPreferences(getActivity()).setFilesUseCompression(compress));
     }
 
     public void toggleEncryptFilenamesCheck(MenuItem item, final boolean encryptFilenames) {
-
         mEncryptFilenames = encryptFilenames;
-        item.setChecked(encryptFilenames);
-
-        Notify.create(getActivity(), encryptFilenames
-                ? R.string.snack_encrypt_filenames_on
-                : R.string.snack_encrypt_filenames_off,
-                Notify.LENGTH_LONG, Style.OK, new ActionListener() {
-            @Override
-            public void onAction() {
-                Preferences.getPreferences(getActivity()).setEncryptFilenames(encryptFilenames);
-                Notify.create(getActivity(), encryptFilenames
-                                ? R.string.snack_encrypt_filenames_on
-                                : R.string.snack_encrypt_filenames_off,
-                        Notify.LENGTH_SHORT, Style.OK, null, R.string.btn_saved)
-                            .show(EncryptFilesFragment.this, false);
-            }
-        }, R.string.btn_save_default).show(this);
-
+        EncryptFragmentHelper.toggleBooleanOption(this, item, encryptFilenames,
+                R.string.snack_encrypt_filenames_on, R.string.snack_encrypt_filenames_off,
+                () -> Preferences.getPreferences(getActivity()).setEncryptFilenames(encryptFilenames));
     }
 
     @Override
@@ -546,17 +459,10 @@ public class EncryptFilesFragment
 
                 case COPY:
 
-                    ClipboardManager clipMan = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (clipMan == null) {
-                        Notify.create(activity, R.string.error_clipboard_copy, Style.ERROR).show();
+                    if (!EncryptFragmentHelper.copyUriToClipboard(activity,
+                            getString(R.string.label_clip_title), "text/plain", mOutputUris.get(0))) {
                         break;
                     }
-                    ClipData clip = new ClipData(getString(R.string.label_clip_title),
-                            // make available as application/pgp-encrypted
-                            new String[] { "text/plain" },
-                            new ClipData.Item(mOutputUris.get(0))
-                    );
-                    clipMan.setPrimaryClip(clip);
                     result.createNotify(activity).show();
                     break;
 
@@ -657,53 +563,19 @@ public class EncryptFilesFragment
         }
 
         // fill values for this action
-        PgpSignEncryptData.Builder data = PgpSignEncryptData.builder();
-
-        if (!mUseCompression) {
-            data.setCompressionAlgorithm(PgpSecurityConstants.OpenKeychainCompressionAlgorithmTags.UNCOMPRESSED);
-        }
-        data.setHiddenRecipients(mHiddenRecipients);
-        data.setEnableAsciiArmorOutput(mAfterEncryptAction == AfterEncryptAction.COPY || mUseArmor);
+        PgpSignEncryptData.Builder data = EncryptFragmentHelper.createDataBuilder(
+                mUseCompression, mHiddenRecipients, false,
+                mAfterEncryptAction == AfterEncryptAction.COPY || mUseArmor);
 
         EncryptActivity encryptActivity = (EncryptActivity) getActivity();
         EncryptModeFragment modeFragment = encryptActivity.getModeFragment();
 
-        if (modeFragment.isAsymmetric()) {
-            long[] encryptionKeyIds = modeFragment.getAsymmetricEncryptionKeyIds();
-            long signingKeyId = modeFragment.getAsymmetricSigningKeyId();
-
-            boolean gotEncryptionKeys = (encryptionKeyIds != null && encryptionKeyIds.length > 0);
-
-            if (!gotEncryptionKeys && signingKeyId != 0) {
-                Notify.create(getActivity(), R.string.error_detached_signature, Notify.Style.ERROR).show(this);
-                return null;
-            }
-            if (!gotEncryptionKeys) {
-                Notify.create(getActivity(), R.string.select_encryption_key, Notify.Style.ERROR).show(this);
-                return null;
-            }
-
-            data.setEncryptionMasterKeyIds(encryptionKeyIds);
-            data.setSignatureMasterKeyId(signingKeyId);
-            if (signingKeyId != Constants.key.none && mSelfEncrypt) {
-                data.setAdditionalEncryptId(signingKeyId);
-            }
-        } else {
-            Passphrase passphrase = modeFragment.getSymmetricPassphrase();
-            PassphraseValidator.Result result = PassphraseValidator.validateSymmetricPassphrase(passphrase);
-            if (result == PassphraseValidator.Result.MISMATCH) {
-                Notify.create(getActivity(), R.string.passphrases_do_not_match, Notify.Style.ERROR)
-                        .show(this);
-                return null;
-            }
-            if (result == PassphraseValidator.Result.EMPTY) {
-                Notify.create(getActivity(), R.string.passphrase_must_not_be_empty, Notify.Style.ERROR)
-                        .show(this);
-                return null;
-            }
-            data.setSymmetricPassphrase(passphrase);
+        int errorRes = EncryptFragmentHelper.configureRecipientAndSignature(
+                data, modeFragment, mSelfEncrypt, AsymmetricKeyPolicy.FILES);
+        if (errorRes != EncryptFragmentHelper.NO_ERROR) {
+            Notify.create(getActivity(), errorRes, Notify.Style.ERROR).show(this);
+            return null;
         }
-
 
         SignEncryptParcel.Builder builder = SignEncryptParcel.builder(data.build());
         builder.addInputUris(mFilesAdapter.getAsArrayList());
@@ -711,39 +583,10 @@ public class EncryptFilesFragment
     }
 
     private Intent createSendIntent() {
-        Intent sendIntent;
-        // file
-        if (mOutputUris.size() == 1) {
-            sendIntent = new Intent(Intent.ACTION_SEND);
-            sendIntent.putExtra(Intent.EXTRA_STREAM, mOutputUris.get(0));
-        } else {
-            sendIntent = new Intent(Intent.ACTION_SEND_MULTIPLE);
-            sendIntent.putExtra(Intent.EXTRA_STREAM, mOutputUris);
-        }
-        sendIntent.setType(Constants.MIME_TYPE_ENCRYPTED_ALTERNATE);
-
         EncryptActivity modeInterface = (EncryptActivity) getActivity();
         EncryptModeFragment modeFragment = modeInterface.getModeFragment();
-        if (!modeFragment.isAsymmetric()) {
-            return sendIntent;
-        }
-
-        String[] encryptionUserIds = modeFragment.getAsymmetricEncryptionUserIds();
-        if (encryptionUserIds == null) {
-            return sendIntent;
-        }
-
-        Set<String> users = new HashSet<>();
-        for (String user : encryptionUserIds) {
-            OpenPgpUtils.UserId userId = KeyRing.splitUserId(user);
-            if (userId.email != null) {
-                users.add(userId.email);
-            }
-        }
-        // pass trough email addresses as extra for email applications
-        sendIntent.putExtra(Intent.EXTRA_EMAIL, users.toArray(new String[users.size()]));
-
-        return sendIntent;
+        return EncryptFragmentHelper.createFileSendIntent(mOutputUris,
+                EncryptFragmentHelper.getAsymmetricEncryptionUserIds(modeFragment));
     }
 
     @Override
