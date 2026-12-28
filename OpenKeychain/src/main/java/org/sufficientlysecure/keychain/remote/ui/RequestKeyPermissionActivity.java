@@ -18,17 +18,8 @@
 package org.sufficientlysecure.keychain.remote.ui;
 
 
-import android.annotation.SuppressLint;
-import android.app.Activity;
-import android.app.Dialog;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.os.Bundle;
-import androidx.annotation.NonNull;
-import androidx.fragment.app.DialogFragment;
-import androidx.fragment.app.FragmentActivity;
-import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.View.OnClickListener;
@@ -36,100 +27,69 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.fragment.app.DialogFragment;
+
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.remote.ui.RequestKeyPermissionPresenter.RequestKeyPermissionMvpView;
-import org.sufficientlysecure.keychain.ui.dialog.CustomAlertDialogBuilder;
 import org.sufficientlysecure.keychain.ui.util.KeyInfoFormatter;
-import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
 
 
-public class RequestKeyPermissionActivity extends FragmentActivity {
+public class RequestKeyPermissionActivity extends BaseRemoteActivity<RequestKeyPermissionPresenter> {
     public static final String EXTRA_PACKAGE_NAME = "package_name";
     public static final String EXTRA_REQUESTED_KEY_IDS = "requested_key_ids";
 
 
-    private RequestKeyPermissionPresenter presenter;
-
-
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        presenter = RequestKeyPermissionPresenter.createRequestKeyPermissionPresenter(getBaseContext());
-
-        if (savedInstanceState == null) {
-            RequestKeyPermissionFragment frag = new RequestKeyPermissionFragment();
-            frag.show(getSupportFragmentManager(), "requestKeyDialog");
-        }
+    protected RequestKeyPermissionPresenter createPresenter() {
+        return RequestKeyPermissionPresenter.createRequestKeyPermissionPresenter(getBaseContext());
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
+    protected DialogFragment createDialogFragment() {
+        return new RequestKeyPermissionFragment();
+    }
 
-        Intent intent = getIntent();
+    @Override
+    protected void setupPresenterFromIntent(Intent intent) {
         String packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME);
         long masterKeyIds[] = intent.getLongArrayExtra(EXTRA_REQUESTED_KEY_IDS);
 
-        presenter.setupFromIntentData(packageName, masterKeyIds);
+        getPresenter().setupFromIntentData(packageName, masterKeyIds);
     }
 
-    public static class RequestKeyPermissionFragment extends DialogFragment {
-        private RequestKeyPermissionMvpView mvpView;
-        private RequestKeyPermissionPresenter presenter;
+    public static class RequestKeyPermissionFragment
+            extends BaseRemoteDialogFragment<RequestKeyPermissionPresenter, RequestKeyPermissionMvpView> {
         private Button buttonCancel;
         private Button buttonAllow;
 
-        @NonNull
         @Override
-        public Dialog onCreateDialog(Bundle savedInstanceState) {
-            final Activity activity = getActivity();
+        protected int getLayoutResource() {
+            return R.layout.api_remote_request_key_permission;
+        }
 
-            ContextThemeWrapper theme = ThemeChanger.getDialogThemeWrapper(activity);
-            CustomAlertDialogBuilder alert = new CustomAlertDialogBuilder(theme);
+        @Override
+        protected RequestKeyPermissionPresenter getActivityPresenter() {
+            return ((RequestKeyPermissionActivity) requireActivity()).getPresenter();
+        }
 
-            @SuppressLint("InflateParams")
-            View view = LayoutInflater.from(theme).inflate(R.layout.api_remote_request_key_permission, null, false);
-            alert.setView(view);
+        @Override
+        protected void setPresenterView(RequestKeyPermissionPresenter presenter, RequestKeyPermissionMvpView view) {
+            presenter.setView(view);
+        }
 
+        @Override
+        protected void onPresenterCancel(RequestKeyPermissionPresenter presenter) {
+            presenter.onCancel();
+        }
+
+        @Override
+        protected void onCreateDialogView(View view, LayoutInflater layoutInflater) {
             buttonAllow = view.findViewById(R.id.button_allow);
             buttonCancel = view.findViewById(R.id.button_cancel);
-
-            setupListenersForPresenter();
-            mvpView = createMvpView(view);
-
-            return alert.create();
         }
 
         @Override
-        public void onActivityCreated(Bundle savedInstanceState) {
-            super.onActivityCreated(savedInstanceState);
-
-            presenter = ((RequestKeyPermissionActivity) getActivity()).presenter;
-            presenter.setView(mvpView);
-        }
-
-        @Override
-        public void onCancel(DialogInterface dialog) {
-            super.onCancel(dialog);
-
-            if (presenter != null) {
-                presenter.onCancel();
-            }
-        }
-
-        @Override
-        public void onDismiss(DialogInterface dialog) {
-            super.onDismiss(dialog);
-
-            if (presenter != null) {
-                presenter.setView(null);
-                presenter = null;
-            }
-        }
-
-        @NonNull
-        private RequestKeyPermissionMvpView createMvpView(View view) {
+        protected RequestKeyPermissionMvpView createMvpView(View view, LayoutInflater layoutInflater) {
             final TextView titleText = view.findViewById(R.id.select_identity_key_title);
             final TextView keyNameView = view.findViewById(R.id.key_list_item_name);
             final TextView keyEmailView = view.findViewById(R.id.key_list_item_email);
@@ -158,26 +118,12 @@ public class RequestKeyPermissionActivity extends FragmentActivity {
 
                 @Override
                 public void finish() {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    Intent passthroughData = activity.getIntent().getParcelableExtra(
-                            RemoteSecurityTokenOperationActivity.EXTRA_DATA);
-                    activity.setResult(RESULT_OK, passthroughData);
-                    activity.finish();
+                    finishActivityWithPassthroughData();
                 }
 
                 @Override
                 public void finishAsCancelled() {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    activity.setResult(Activity.RESULT_CANCELED);
-                    activity.finish();
+                    finishActivityAsCancelled();
                 }
 
                 @Override
@@ -192,7 +138,8 @@ public class RequestKeyPermissionActivity extends FragmentActivity {
             };
         }
 
-        private void setupListenersForPresenter() {
+        @Override
+        protected void setupListenersForPresenter() {
             buttonAllow.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View view) {

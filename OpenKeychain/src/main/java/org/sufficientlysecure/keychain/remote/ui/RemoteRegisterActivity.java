@@ -18,17 +18,8 @@
 package org.sufficientlysecure.keychain.remote.ui;
 
 
-import android.annotation.SuppressLint;
-import android.app.Activity;
-import android.app.Dialog;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.os.Bundle;
-import androidx.annotation.NonNull;
-import androidx.fragment.app.DialogFragment;
-import androidx.fragment.app.FragmentActivity;
-import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.View.OnClickListener;
@@ -36,126 +27,82 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.fragment.app.DialogFragment;
+
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.remote.ui.RemoteRegisterPresenter.RemoteRegisterView;
-import org.sufficientlysecure.keychain.ui.dialog.CustomAlertDialogBuilder;
-import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
 
 
-public class RemoteRegisterActivity extends FragmentActivity {
+public class RemoteRegisterActivity extends BaseRemoteActivity<RemoteRegisterPresenter> {
     public static final String EXTRA_PACKAGE_NAME = "package_name";
     public static final String EXTRA_PACKAGE_SIGNATURE = "package_signature";
     public static final String EXTRA_DATA = "data";
 
 
-    private RemoteRegisterPresenter presenter;
-
-
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        this.presenter = new RemoteRegisterPresenter(getBaseContext());
-
-        if (savedInstanceState == null) {
-            RemoteRegisterDialogFragment frag = new RemoteRegisterDialogFragment();
-            frag.show(getSupportFragmentManager(), "requestKeyDialog");
-        }
+    protected RemoteRegisterPresenter createPresenter() {
+        return new RemoteRegisterPresenter(getBaseContext());
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
+    protected DialogFragment createDialogFragment() {
+        return new RemoteRegisterDialogFragment();
+    }
 
-        Intent intent = getIntent();
+    @Override
+    protected void setupPresenterFromIntent(Intent intent) {
         Intent resultData = intent.getParcelableExtra(EXTRA_DATA);
         String packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME);
         byte[] packageSignature = intent.getByteArrayExtra(EXTRA_PACKAGE_SIGNATURE);
 
-        presenter.setupFromIntentData(resultData, packageName, packageSignature);
+        getPresenter().setupFromIntentData(resultData, packageName, packageSignature);
     }
 
-    public static class RemoteRegisterDialogFragment extends DialogFragment {
-        private RemoteRegisterPresenter presenter;
-        private RemoteRegisterView mvpView;
-
+    public static class RemoteRegisterDialogFragment
+            extends BaseRemoteDialogFragment<RemoteRegisterPresenter, RemoteRegisterView> {
         private Button buttonAllow;
         private Button buttonCancel;
 
-        @NonNull
         @Override
-        public Dialog onCreateDialog(Bundle savedInstanceState) {
-            final Activity activity = getActivity();
+        protected int getLayoutResource() {
+            return R.layout.api_remote_register_app;
+        }
 
-            ContextThemeWrapper theme = ThemeChanger.getDialogThemeWrapper(activity);
-            CustomAlertDialogBuilder alert = new CustomAlertDialogBuilder(theme);
+        @Override
+        protected RemoteRegisterPresenter getActivityPresenter() {
+            return ((RemoteRegisterActivity) requireActivity()).getPresenter();
+        }
 
-            @SuppressLint("InflateParams")
-            View view = LayoutInflater.from(theme).inflate(R.layout.api_remote_register_app, null, false);
-            alert.setView(view);
+        @Override
+        protected void setPresenterView(RemoteRegisterPresenter presenter, RemoteRegisterView view) {
+            presenter.setView(view);
+        }
 
+        @Override
+        protected void onPresenterCancel(RemoteRegisterPresenter presenter) {
+            presenter.onCancel();
+        }
+
+        @Override
+        protected void onCreateDialogView(View view, LayoutInflater layoutInflater) {
             buttonAllow = view.findViewById(R.id.button_allow);
             buttonCancel = view.findViewById(R.id.button_cancel);
-
-            setupListenersForPresenter();
-            mvpView = createMvpView(view);
-
-            return alert.create();
         }
 
         @Override
-        public void onActivityCreated(Bundle savedInstanceState) {
-            super.onActivityCreated(savedInstanceState);
-
-            presenter = ((RemoteRegisterActivity) getActivity()).presenter;
-            presenter.setView(mvpView);
-        }
-
-        @Override
-        public void onCancel(DialogInterface dialog) {
-            super.onCancel(dialog);
-
-            if (presenter != null) {
-                presenter.onCancel();
-            }
-        }
-
-        @Override
-        public void onDismiss(DialogInterface dialog) {
-            super.onDismiss(dialog);
-
-            if (presenter != null) {
-                presenter.setView(null);
-                presenter = null;
-            }
-        }
-
-        @NonNull
-        private RemoteRegisterView createMvpView(View view) {
+        protected RemoteRegisterView createMvpView(View view, LayoutInflater layoutInflater) {
             final TextView titleText = view.findViewById(R.id.api_register_text);
             final ImageView iconClientApp = view.findViewById(R.id.icon_client_app);
 
             return new RemoteRegisterView() {
                 @Override
                 public void finishWithResult(Intent resultIntent) {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    activity.setResult(RESULT_OK, resultIntent);
-                    activity.finish();
+                    finishActivityWithResult(resultIntent);
                 }
 
                 @Override
                 public void finishAsCancelled() {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    activity.setResult(RESULT_CANCELED);
-                    activity.finish();
+                    finishActivityAsCancelled();
                 }
 
                 @Override
@@ -170,7 +117,8 @@ public class RemoteRegisterActivity extends FragmentActivity {
             };
         }
 
-        private void setupListenersForPresenter() {
+        @Override
+        protected void setupListenersForPresenter() {
             buttonAllow.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View view) {
