@@ -23,8 +23,6 @@ import java.util.Collections;
 import java.util.List;
 
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Message;
 import android.os.Messenger;
 import androidx.fragment.app.Fragment;
 import androidx.core.view.MotionEventCompat;
@@ -46,6 +44,7 @@ import org.sufficientlysecure.keychain.keyimport.HkpKeyserverAddress;
 import org.sufficientlysecure.keychain.daos.KeyMetadataDao;
 import org.sufficientlysecure.keychain.ui.dialog.AddEditKeyserverDialogFragment;
 import org.sufficientlysecure.keychain.ui.util.FormattingUtils;
+import org.sufficientlysecure.keychain.ui.util.MessengerHelper;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.ItemTouchHelperAdapter;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.ItemTouchHelperDragCallback;
@@ -139,56 +138,52 @@ public class SettingsKeyserverFragment extends Fragment implements RecyclerItemC
 
     private void startEditKeyserverDialog(AddEditKeyserverDialogFragment.DialogAction action,
                                           HkpKeyserverAddress keyserver, final int position) {
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                Bundle data = message.getData();
-                switch (message.what) {
-                    case AddEditKeyserverDialogFragment.MESSAGE_OKAY: {
-                        boolean deleted =
-                                data.getBoolean(AddEditKeyserverDialogFragment.MESSAGE_KEYSERVER_DELETED
-                                        , false);
-                        if (deleted) {
-                            Notify.create(getActivity(),
-                                    getActivity().getString(
-                                            R.string.keyserver_preference_deleted, mKeyserversMutable.get(position)),
-                                    Notify.Style.OK)
-                                    .show();
-                            deleteKeyserver(position);
-                            return;
-                        }
-                        boolean verified =
-                                data.getBoolean(AddEditKeyserverDialogFragment.MESSAGE_VERIFIED);
-                        if (verified) {
-                            Notify.create(getActivity(),
-                                    R.string.add_keyserver_connection_verified, Notify.Style.OK).show();
-                        } else {
-                            Notify.create(getActivity(),
-                                    R.string.add_keyserver_without_verification,
-                                    Notify.Style.WARN).show();
-                        }
-                        HkpKeyserverAddress keyserver = data.getParcelable(
-                                AddEditKeyserverDialogFragment.MESSAGE_KEYSERVER);
-
-                        AddEditKeyserverDialogFragment.DialogAction dialogAction
-                                = (AddEditKeyserverDialogFragment.DialogAction) data.getSerializable(
-                                AddEditKeyserverDialogFragment.MESSAGE_DIALOG_ACTION);
-                        switch (dialogAction) {
-                            case ADD:
-                                addKeyserver(keyserver);
-                                break;
-                            case EDIT:
-                                editKeyserver(keyserver, position);
-                                break;
-                        }
-                        break;
+        // Create a new Messenger for the communication back
+        Messenger messenger = MessengerHelper.createMessenger(message -> {
+            Bundle data = message.getData();
+            switch (message.what) {
+                case AddEditKeyserverDialogFragment.MESSAGE_OKAY: {
+                    boolean deleted =
+                            data.getBoolean(AddEditKeyserverDialogFragment.MESSAGE_KEYSERVER_DELETED
+                                    , false);
+                    if (deleted) {
+                        Notify.create(getActivity(),
+                                getActivity().getString(
+                                        R.string.keyserver_preference_deleted, mKeyserversMutable.get(position)),
+                                Notify.Style.OK)
+                                .show();
+                        deleteKeyserver(position);
+                        return false;
                     }
+                    boolean verified =
+                            data.getBoolean(AddEditKeyserverDialogFragment.MESSAGE_VERIFIED);
+                    if (verified) {
+                        Notify.create(getActivity(),
+                                R.string.add_keyserver_connection_verified, Notify.Style.OK).show();
+                    } else {
+                        Notify.create(getActivity(),
+                                R.string.add_keyserver_without_verification,
+                                Notify.Style.WARN).show();
+                    }
+                    HkpKeyserverAddress resultKeyserver = data.getParcelable(
+                            AddEditKeyserverDialogFragment.MESSAGE_KEYSERVER);
+
+                    AddEditKeyserverDialogFragment.DialogAction dialogAction
+                            = (AddEditKeyserverDialogFragment.DialogAction) data.getSerializable(
+                            AddEditKeyserverDialogFragment.MESSAGE_DIALOG_ACTION);
+                    switch (dialogAction) {
+                        case ADD:
+                            addKeyserver(resultKeyserver);
+                            break;
+                        case EDIT:
+                            editKeyserver(resultKeyserver, position);
+                            break;
+                    }
+                    break;
                 }
             }
-        };
-
-        // Create a new Messenger for the communication back
-        Messenger messenger = new Messenger(returnHandler);
+            return false;
+        });
         AddEditKeyserverDialogFragment dialogFragment = AddEditKeyserverDialogFragment
                 .newInstance(messenger, action, keyserver, position);
         dialogFragment.show(getFragmentManager(), "addKeyserverDialog");

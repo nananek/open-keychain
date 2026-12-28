@@ -19,18 +19,14 @@ package org.sufficientlysecure.keychain.ui.dialog;
 
 import android.annotation.SuppressLint;
 import android.app.Dialog;
-import android.content.Context;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.appcompat.app.AlertDialog;
-import android.text.Html;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
@@ -39,7 +35,6 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TableRow;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import org.bouncycastle.bcpg.sig.KeyFlags;
@@ -48,11 +43,11 @@ import org.sufficientlysecure.keychain.service.SaveKeyringParcel;
 import org.sufficientlysecure.keychain.service.SaveKeyringParcel.Algorithm;
 import org.sufficientlysecure.keychain.service.SaveKeyringParcel.Curve;
 import org.sufficientlysecure.keychain.service.SaveKeyringParcel.SubkeyAdd;
+import org.sufficientlysecure.keychain.ui.util.TwoLineChoiceArrayAdapter;
 import org.sufficientlysecure.keychain.util.Choice;
 
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.List;
 import java.util.TimeZone;
 
 public class AddSubkeyDialogFragment extends DialogFragment {
@@ -162,8 +157,8 @@ public class AddSubkeyDialogFragment extends DialogFragment {
                     R.string.ecc_p521), getResources().getString(R.string.ecc_p521_description_html)));
             choices.add(new Choice<>(SupportedKeyType.ECC_25519, getResources().getString(
                     R.string.ecc_25519), getResources().getString(R.string.ecc_25519_description_html)));
-            TwoLineArrayAdapter adapter = new TwoLineArrayAdapter(context,
-                    android.R.layout.simple_spinner_item, choices);
+            TwoLineChoiceArrayAdapter<SupportedKeyType> adapter =
+                    new TwoLineChoiceArrayAdapter<>(context, android.R.layout.simple_spinner_item, choices);
             mKeyTypeSpinner.setAdapter(adapter);
             for (int i = 0; i < choices.size(); ++i) {
                 if (choices.get(i).getId() == SupportedKeyType.ECC_25519) {
@@ -338,32 +333,6 @@ public class AddSubkeyDialogFragment extends DialogFragment {
                     dismiss();
                 }
             });
-        }
-    }
-
-    private class TwoLineArrayAdapter extends ArrayAdapter<Choice<SupportedKeyType>> {
-        public TwoLineArrayAdapter(Context context, int resource, List<Choice<SupportedKeyType>> objects) {
-            super(context, resource, objects);
-        }
-
-
-        @Override
-        public View getDropDownView(int position, View convertView, ViewGroup parent) {
-            // inflate view if not given one
-            if (convertView == null) {
-                convertView = getActivity().getLayoutInflater()
-                        .inflate(R.layout.two_line_spinner_dropdown_item, parent, false);
-            }
-
-            Choice c = this.getItem(position);
-
-            TextView text1 = convertView.findViewById(android.R.id.text1);
-            TextView text2 = convertView.findViewById(android.R.id.text2);
-
-            text1.setText(c.getName());
-            text2.setText(Html.fromHtml(c.getDescription()));
-
-            return convertView;
         }
     }
 

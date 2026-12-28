@@ -19,8 +19,6 @@ package org.sufficientlysecure.keychain.ui;
 
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Message;
 import android.os.Messenger;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -36,6 +34,7 @@ import android.widget.TextView;
 
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.dialog.AddEditSmartPGPAuthorityDialogFragment;
+import org.sufficientlysecure.keychain.ui.util.MessengerHelper;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.ItemTouchHelperAdapter;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.ItemTouchHelperDragCallback;
@@ -140,46 +139,42 @@ public class SettingsSmartPGPAuthorityFragment extends Fragment implements Recyc
 
     private void startEditAuthorityDialog(AddEditSmartPGPAuthorityDialogFragment.Action action,
                                           final String old_alias, final Uri uri, final int position) {
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                Bundle data = message.getData();
-                final String new_alias = data.getString(AddEditSmartPGPAuthorityDialogFragment.OUT_ALIAS);
-                final int position = data.getInt(AddEditSmartPGPAuthorityDialogFragment.OUT_POSITION);
-                final String uri = data.getString(AddEditSmartPGPAuthorityDialogFragment.OUT_URI);
-
-                final AddEditSmartPGPAuthorityDialogFragment.Action action =
-                        (AddEditSmartPGPAuthorityDialogFragment.Action)
-                                data.getSerializable(AddEditSmartPGPAuthorityDialogFragment.OUT_ACTION);
-
-                switch(action) {
-                    case ADD:
-                        if (editAuthority(old_alias, new_alias, position, uri)) {
-                            Notify.create(getActivity(), "Authority " + new_alias + " added",
-                                    Notify.LENGTH_SHORT, Notify.Style.OK).show();
-                        }
-                        break;
-
-                    case EDIT:
-                        if (editAuthority(old_alias, new_alias, position, uri)){
-                            Notify.create(getActivity(), "Authority " + old_alias + " modified",
-                                    Notify.LENGTH_SHORT, Notify.Style.OK).show();
-                        }
-                        break;
-
-                    case DELETE:
-                        if (deleteAuthority(position)) {
-                            Notify.create(getActivity(), "Authority " + old_alias + " deleted",
-                                    Notify.LENGTH_SHORT, Notify.Style.OK).show();
-                        }
-                        break;
-
-                }
-            }
-        };
-
         // Create a new Messenger for the communication back
-        Messenger messenger = new Messenger(returnHandler);
+        Messenger messenger = MessengerHelper.createMessenger(message -> {
+            Bundle data = message.getData();
+            final String new_alias = data.getString(AddEditSmartPGPAuthorityDialogFragment.OUT_ALIAS);
+            final int resultPosition = data.getInt(AddEditSmartPGPAuthorityDialogFragment.OUT_POSITION);
+            final String resultUri = data.getString(AddEditSmartPGPAuthorityDialogFragment.OUT_URI);
+
+            final AddEditSmartPGPAuthorityDialogFragment.Action dialogAction =
+                    (AddEditSmartPGPAuthorityDialogFragment.Action)
+                            data.getSerializable(AddEditSmartPGPAuthorityDialogFragment.OUT_ACTION);
+
+            switch (dialogAction) {
+                case ADD:
+                    if (editAuthority(old_alias, new_alias, resultPosition, resultUri)) {
+                        Notify.create(getActivity(), "Authority " + new_alias + " added",
+                                Notify.LENGTH_SHORT, Notify.Style.OK).show();
+                    }
+                    break;
+
+                case EDIT:
+                    if (editAuthority(old_alias, new_alias, resultPosition, resultUri)) {
+                        Notify.create(getActivity(), "Authority " + old_alias + " modified",
+                                Notify.LENGTH_SHORT, Notify.Style.OK).show();
+                    }
+                    break;
+
+                case DELETE:
+                    if (deleteAuthority(resultPosition)) {
+                        Notify.create(getActivity(), "Authority " + old_alias + " deleted",
+                                Notify.LENGTH_SHORT, Notify.Style.OK).show();
+                    }
+                    break;
+
+            }
+            return false;
+        });
         AddEditSmartPGPAuthorityDialogFragment dialogFragment = AddEditSmartPGPAuthorityDialogFragment
                 .newInstance(messenger, action, old_alias, uri, position);
         dialogFragment.show(getFragmentManager(), "addSmartPGPAuthorityDialog");

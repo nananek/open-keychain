@@ -18,6 +18,7 @@
 package org.sufficientlysecure.keychain.ui.util;
 
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
@@ -26,6 +27,10 @@ import timber.log.Timber;
 
 public final class MessengerHelper {
     private MessengerHelper() {
+    }
+
+    public static Messenger createMessenger(Handler.Callback callback) {
+        return new Messenger(new Handler(callback));
     }
 
     public static void sendMessage(Messenger messenger, int what) {

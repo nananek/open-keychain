@@ -18,25 +18,21 @@
 package org.sufficientlysecure.keychain.ui;
 
 import android.app.Activity;
-import android.content.Context;
 import android.os.Bundle;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
-import android.text.Html;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.Spinner;
-import android.widget.TextView;
 
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.securitytoken.KeyFormat;
 import org.sufficientlysecure.keychain.ui.CreateKeyActivity.FragAction;
+import org.sufficientlysecure.keychain.ui.util.TwoLineChoiceArrayAdapter;
 import org.sufficientlysecure.keychain.util.Choice;
 
 import java.util.ArrayList;
-import java.util.List;
 
 public class CreateSecurityTokenAlgorithmFragment extends Fragment {
 
@@ -110,8 +106,8 @@ public class CreateSecurityTokenAlgorithmFragment extends Fragment {
                     R.string.ecc_p521), getResources().getString(R.string.ecc_p521_description_html)));
         }
 
-        TwoLineArrayAdapter adapter = new TwoLineArrayAdapter(context,
-                android.R.layout.simple_spinner_item, choices);
+        TwoLineChoiceArrayAdapter<SupportedKeyType> adapter =
+                new TwoLineChoiceArrayAdapter<>(context, android.R.layout.simple_spinner_item, choices);
         mSignKeySpinner.setAdapter(adapter);
         mDecKeySpinner.setAdapter(adapter);
         mAuthKeySpinner.setAdapter(adapter);
@@ -155,32 +151,5 @@ public class CreateSecurityTokenAlgorithmFragment extends Fragment {
 
         CreateKeyFinalFragment frag = CreateKeyFinalFragment.newInstance();
         mCreateKeyActivity.loadFragment(frag, FragAction.TO_RIGHT);
-    }
-
-
-    private class TwoLineArrayAdapter extends ArrayAdapter<Choice<SupportedKeyType>> {
-        TwoLineArrayAdapter(Context context, int resource, List<Choice<SupportedKeyType>> objects) {
-            super(context, resource, objects);
-        }
-
-
-        @Override
-        public View getDropDownView(int position, View convertView, ViewGroup parent) {
-            // inflate view if not given one
-            if (convertView == null) {
-                convertView = getActivity().getLayoutInflater()
-                        .inflate(R.layout.two_line_spinner_dropdown_item, parent, false);
-            }
-
-            Choice c = this.getItem(position);
-
-            TextView text1 = convertView.findViewById(android.R.id.text1);
-            TextView text2 = convertView.findViewById(android.R.id.text2);
-
-            text1.setText(c.getName());
-            text2.setText(Html.fromHtml(c.getDescription()));
-
-            return convertView;
-        }
     }
 }

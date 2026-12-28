@@ -22,8 +22,6 @@ import java.util.List;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Message;
 import android.os.Messenger;
 import android.view.ActionMode;
 import android.view.LayoutInflater;
@@ -53,6 +51,8 @@ import org.sufficientlysecure.keychain.ui.dialog.AddUserIdDialogFragment;
 import org.sufficientlysecure.keychain.ui.dialog.EditUserIdDialogFragment;
 import org.sufficientlysecure.keychain.ui.dialog.SetPassphraseDialogFragment;
 import org.sufficientlysecure.keychain.ui.dialog.UserIdInfoDialogFragment;
+import org.sufficientlysecure.keychain.ui.util.EditKeyOperationHelper;
+import org.sufficientlysecure.keychain.ui.util.MessengerHelper;
 
 
 public class ViewKeyAdvUserIdsFragment extends Fragment {
@@ -111,39 +111,35 @@ public class ViewKeyAdvUserIdsFragment extends Fragment {
         final boolean isRevoked = mUserIdsAdapter.getIsRevoked(position);
         final boolean isRevokedPending = mUserIdsAdapter.getIsRevokedPending(position);
 
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                switch (message.what) {
-                    case EditUserIdDialogFragment.MESSAGE_CHANGE_PRIMARY_USER_ID:
-                        // toggle
+        // Create a new Messenger for the communication back
+        final Messenger messenger = MessengerHelper.createMessenger(message -> {
+            switch (message.what) {
+                case EditUserIdDialogFragment.MESSAGE_CHANGE_PRIMARY_USER_ID:
+                    // toggle
+                    if (mSkpBuilder.getChangePrimaryUserId() != null
+                            && mSkpBuilder.getChangePrimaryUserId().equals(userId)) {
+                        mSkpBuilder.setChangePrimaryUserId(null);
+                    } else {
+                        mSkpBuilder.setChangePrimaryUserId(userId);
+                    }
+                    break;
+                case EditUserIdDialogFragment.MESSAGE_REVOKE:
+                    // toggle
+                    if (mSkpBuilder.getMutableRevokeUserIds().contains(userId)) {
+                        mSkpBuilder.removeRevokeUserId(userId);
+                    } else {
+                        mSkpBuilder.addRevokeUserId(userId);
+                        // not possible to revoke and change to primary user id
                         if (mSkpBuilder.getChangePrimaryUserId() != null
                                 && mSkpBuilder.getChangePrimaryUserId().equals(userId)) {
                             mSkpBuilder.setChangePrimaryUserId(null);
-                        } else {
-                            mSkpBuilder.setChangePrimaryUserId(userId);
                         }
-                        break;
-                    case EditUserIdDialogFragment.MESSAGE_REVOKE:
-                        // toggle
-                        if (mSkpBuilder.getMutableRevokeUserIds().contains(userId)) {
-                            mSkpBuilder.removeRevokeUserId(userId);
-                        } else {
-                            mSkpBuilder.addRevokeUserId(userId);
-                            // not possible to revoke and change to primary user id
-                            if (mSkpBuilder.getChangePrimaryUserId() != null
-                                    && mSkpBuilder.getChangePrimaryUserId().equals(userId)) {
-                                mSkpBuilder.setChangePrimaryUserId(null);
-                            }
-                        }
-                        break;
-                }
-                mUserIdsAdapter.notifyDataSetChanged();
+                    }
+                    break;
             }
-        };
-
-        // Create a new Messenger for the communication back
-        final Messenger messenger = new Messenger(returnHandler);
+            mUserIdsAdapter.notifyDataSetChanged();
+            return false;
+        });
 
         DialogFragmentWorkaround.INTERFACE.runnableRunDelayed(() -> {
             EditUserIdDialogFragment dialogFragment =
@@ -166,21 +162,17 @@ public class ViewKeyAdvUserIdsFragment extends Fragment {
     }
 
     private void addUserId() {
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                if (message.what == SetPassphraseDialogFragment.MESSAGE_OKAY) {
-                    Bundle data = message.getData();
-
-                    // add new user id
-                    mUserIdsAddedAdapter.add(data
-                            .getString(AddUserIdDialogFragment.MESSAGE_DATA_USER_ID));
-                }
-            }
-        };
-
         // Create a new Messenger for the communication back
-        Messenger messenger = new Messenger(returnHandler);
+        Messenger messenger = MessengerHelper.createMessenger(message -> {
+            if (message.what == SetPassphraseDialogFragment.MESSAGE_OKAY) {
+                Bundle data = message.getData();
+
+                // add new user id
+                mUserIdsAddedAdapter.add(data
+                        .getString(AddUserIdDialogFragment.MESSAGE_DATA_USER_ID));
+            }
+            return false;
+        });
 
         // pre-fill out primary name
         AddUserIdDialogFragment addUserIdDialog = AddUserIdDialogFragment.newInstance(messenger, "");
@@ -213,9 +205,7 @@ public class ViewKeyAdvUserIdsFragment extends Fragment {
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (mEditKeyHelper != null) {
-            mEditKeyHelper.handleActivityResult(requestCode, resultCode, data);
-        }
+        EditKeyOperationHelper.handleActivityResult(mEditKeyHelper, requestCode, resultCode, data);
 
         super.onActivityResult(requestCode, resultCode, data);
     }
@@ -280,38 +270,7 @@ public class ViewKeyAdvUserIdsFragment extends Fragment {
     }
 
     private void editKey(final ActionMode mode) {
-        CryptoOperationHelper.Callback<SaveKeyringParcel, EditKeyResult> editKeyCallback
-                = new CryptoOperationHelper.Callback<SaveKeyringParcel, EditKeyResult>() {
-
-            @Override
-            public SaveKeyringParcel createOperationInput() {
-                return mSkpBuilder.build();
-            }
-
-            @Override
-            public void onCryptoOperationSuccess(EditKeyResult result) {
-                mode.finish();
-                result.createNotify(getActivity()).show();
-            }
-
-            @Override
-            public void onCryptoOperationCancelled() {
-                mode.finish();
-            }
-
-            @Override
-            public void onCryptoOperationError(EditKeyResult result) {
-                mode.finish();
-                result.createNotify(getActivity()).show();
-            }
-
-            @Override
-            public boolean onCryptoSetProgress(String msg, int progress, int max) {
-                return false;
-            }
-        };
-        mEditKeyHelper = new CryptoOperationHelper<>(1, this, editKeyCallback, R.string.progress_saving);
-        mEditKeyHelper.cryptoOperation();
+        mEditKeyHelper = EditKeyOperationHelper.start(this, mode, () -> mSkpBuilder.build());
     }
 
 }

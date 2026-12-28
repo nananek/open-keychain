@@ -17,19 +17,14 @@
 
 package org.sufficientlysecure.keychain.ui.dialog;
 
-import android.app.Dialog;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Bundle;
-import androidx.annotation.NonNull;
-import androidx.fragment.app.DialogFragment;
 
 import org.sufficientlysecure.keychain.R;
 import timber.log.Timber;
 
 
-public class FidesmoPgpInstallDialog extends DialogFragment {
+public class FidesmoPgpInstallDialog extends BaseFidesmoInstallDialog {
 
     // Fidesmo constants
     private static final String FIDESMO_SERVICE_DELIVERY_CARD_ACTION = "com.fidesmo.sec.DELIVER_SERVICE";
@@ -37,31 +32,29 @@ public class FidesmoPgpInstallDialog extends DialogFragment {
     private static final String FIDESMO_PGP_APPLICATION_ID = "0cdc651e";
     private static final String FIDESMO_PGP_SERVICE_ID = "OKC-install";
 
-    @NonNull
     @Override
-    public Dialog onCreateDialog(Bundle savedInstanceState) {
-        CustomAlertDialogBuilder mCustomAlertDialogBuilder = new CustomAlertDialogBuilder(getActivity());
-        mCustomAlertDialogBuilder.setTitle(getString(R.string.prompt_fidesmo_pgp_install_title));
-        mCustomAlertDialogBuilder.setMessage(getString(R.string.prompt_fidesmo_pgp_install_message));
-        mCustomAlertDialogBuilder.setPositiveButton(
-                getString(R.string.prompt_fidesmo_pgp_install_button_positive),
-                new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                dismiss();
-                startFidesmoPgpAppletActivity();
-            }
-        });
-        mCustomAlertDialogBuilder.setNegativeButton(
-                getString(R.string.prompt_fidesmo_pgp_install_button_negative),
-                new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                dismiss();
-            }
-        });
+    protected int getTitleRes() {
+        return R.string.prompt_fidesmo_pgp_install_title;
+    }
 
-        return mCustomAlertDialogBuilder.show();
+    @Override
+    protected int getMessageRes() {
+        return R.string.prompt_fidesmo_pgp_install_message;
+    }
+
+    @Override
+    protected int getPositiveButtonRes() {
+        return R.string.prompt_fidesmo_pgp_install_button_positive;
+    }
+
+    @Override
+    protected int getNegativeButtonRes() {
+        return R.string.prompt_fidesmo_pgp_install_button_negative;
+    }
+
+    @Override
+    protected void onInstallConfirmed() {
+        startFidesmoPgpAppletActivity();
     }
 
     private void startFidesmoPgpAppletActivity() {
