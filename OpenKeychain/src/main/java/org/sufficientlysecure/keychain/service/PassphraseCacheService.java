@@ -35,8 +35,6 @@ import android.os.Binder;
 import android.os.Build.VERSION;
 import android.os.Build.VERSION_CODES;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Message;
 import android.os.Messenger;
@@ -53,6 +51,7 @@ import org.sufficientlysecure.keychain.NotificationChannelManager;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey.SecretKeyType;
+import org.sufficientlysecure.keychain.util.MessengerRequestHelper;
 import org.sufficientlysecure.keychain.util.Passphrase;
 import org.sufficientlysecure.keychain.util.Preferences;
 import timber.log.Timber;
@@ -253,41 +252,8 @@ public class PassphraseCacheService extends Service {
     }
 
     private static Bundle sendPassphraseCacheGetIntent(Context context, Intent intent) throws KeyNotFoundException {
-        final Object mutex = new Object();
-        final Message returnMessage = Message.obtain();
-
-        HandlerThread handlerThread = new HandlerThread("getPassphraseThread");
-        handlerThread.start();
-        Handler returnHandler = new Handler(handlerThread.getLooper()) {
-            @Override
-            public void handleMessage(Message message) {
-                // copy over result to handle after mutex.wait
-                returnMessage.what = message.what;
-                returnMessage.copyFrom(message);
-                synchronized (mutex) {
-                    mutex.notify();
-                }
-                // quit handlerThread
-                getLooper().quit();
-            }
-        };
-
-        // Create a new Messenger for the communication back
-        Messenger messenger = new Messenger(returnHandler);
-        intent.putExtra(EXTRA_MESSENGER, messenger);
-        // send intent to this service
-        context.startService(intent);
-
-        // Wait on mutex until passphrase is returned to handlerThread. Note that this local
-        // variable is used in the handler closure above, so it does make sense here!
-        // noinspection SynchronizationOnLocalVariableOrMethodParameter
-        synchronized (mutex) {
-            try {
-                mutex.wait(3000);
-            } catch (InterruptedException e) {
-                // don't care
-            }
-        }
+        Message returnMessage = MessengerRequestHelper.sendAndWait(context, intent,
+                EXTRA_MESSENGER, "getPassphraseThread", MessengerRequestHelper.DEFAULT_TIMEOUT_MS);
 
         switch (returnMessage.what) {
             case MSG_PASSPHRASE_CACHE_GET_OKAY:
