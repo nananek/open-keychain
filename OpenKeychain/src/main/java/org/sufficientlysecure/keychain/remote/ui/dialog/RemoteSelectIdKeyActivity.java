@@ -20,31 +20,14 @@ package org.sufficientlysecure.keychain.remote.ui.dialog;
 
 import java.util.List;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.Dialog;
-import androidx.lifecycle.LiveData;
-import androidx.lifecycle.ViewModel;
-import androidx.lifecycle.ViewModelProviders;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Drawable.ConstantState;
 import android.os.Bundle;
 import android.os.Parcelable;
-import androidx.annotation.NonNull;
-import androidx.transition.Fade;
-import androidx.transition.Transition;
-import androidx.transition.TransitionListenerAdapter;
-import androidx.transition.TransitionManager;
-import androidx.fragment.app.DialogFragment;
-import androidx.fragment.app.FragmentActivity;
-import androidx.core.content.res.ResourcesCompat;
-import androidx.core.graphics.drawable.DrawableCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -55,6 +38,20 @@ import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.core.content.res.ResourcesCompat;
+import androidx.core.graphics.drawable.DrawableCompat;
+import androidx.fragment.app.DialogFragment;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProviders;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.transition.Fade;
+import androidx.transition.Transition;
+import androidx.transition.TransitionListenerAdapter;
+import androidx.transition.TransitionManager;
+
 import com.mikepenz.materialdrawer.util.KeyboardUtil;
 import org.openintents.openpgp.util.OpenPgpApi;
 import org.sufficientlysecure.keychain.R;
@@ -63,12 +60,13 @@ import org.sufficientlysecure.keychain.livedata.GenericLiveData;
 import org.sufficientlysecure.keychain.livedata.PgpKeyGenerationLiveData;
 import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.operations.results.ImportKeyResult;
+import org.sufficientlysecure.keychain.remote.ui.BaseRemoteActivity;
+import org.sufficientlysecure.keychain.remote.ui.BaseRemoteDialogFragment;
 import org.sufficientlysecure.keychain.remote.ui.dialog.RemoteSelectIdentityKeyPresenter.RemoteSelectIdentityKeyView;
 import org.sufficientlysecure.keychain.service.ImportKeyringParcel;
 import org.sufficientlysecure.keychain.ui.MainActivity;
 import org.sufficientlysecure.keychain.ui.base.CryptoOperationHelper;
 import org.sufficientlysecure.keychain.ui.base.CryptoOperationHelper.AbstractCallback;
-import org.sufficientlysecure.keychain.ui.dialog.CustomAlertDialogBuilder;
 import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.DividerItemDecoration;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.RecyclerItemClickListener;
@@ -76,23 +74,28 @@ import org.sufficientlysecure.keychain.ui.widget.ToolableViewAnimator;
 import timber.log.Timber;
 
 
-public class RemoteSelectIdKeyActivity extends FragmentActivity {
+public class RemoteSelectIdKeyActivity extends BaseRemoteActivity<RemoteSelectIdentityKeyPresenter> {
     public static final String EXTRA_PACKAGE_NAME = "package_name";
     public static final String EXTRA_PACKAGE_SIGNATURE = "package_signature";
     public static final String EXTRA_USER_ID = "user_id";
     public static final String EXTRA_SHOW_AUTOCRYPT_HINT = "show_autocrypt_hint";
 
 
-    private RemoteSelectIdentityKeyPresenter presenter;
     private Parcelable currentlyImportingParcel;
 
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    protected RemoteSelectIdentityKeyPresenter createPresenter() {
+        return new RemoteSelectIdentityKeyPresenter(getBaseContext(), this);
+    }
 
-        presenter = new RemoteSelectIdentityKeyPresenter(getBaseContext(), this);
+    @Override
+    protected DialogFragment createDialogFragment() {
+        return new RemoteSelectIdentityKeyDialogFragment();
+    }
 
+    @Override
+    protected void onCreateBeforeDialog(Bundle savedInstanceState) {
         KeyboardUtil.hideKeyboard(this);
 
         RemoteSelectIdViewModel viewModel = ViewModelProviders.of(this).get(RemoteSelectIdViewModel.class);
@@ -102,19 +105,12 @@ public class RemoteSelectIdKeyActivity extends FragmentActivity {
         viewModel.packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME);
         viewModel.packageSignature = intent.getByteArrayExtra(EXTRA_PACKAGE_SIGNATURE);
         viewModel.clientHasAutocryptSetupMsg = intent.getBooleanExtra(EXTRA_SHOW_AUTOCRYPT_HINT, false);
-
-        if (savedInstanceState == null) {
-            RemoteSelectIdentityKeyDialogFragment frag = new RemoteSelectIdentityKeyDialogFragment();
-            frag.show(getSupportFragmentManager(), "requestKeyDialog");
-        }
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
-
+    protected void setupPresenterFromIntent(Intent intent) {
         RemoteSelectIdViewModel viewModel = ViewModelProviders.of(this).get(RemoteSelectIdViewModel.class);
-        presenter.setupFromViewModel(viewModel);
+        getPresenter().setupFromViewModel(viewModel);
     }
 
     public static class RemoteSelectIdViewModel extends ViewModel {
@@ -154,10 +150,8 @@ public class RemoteSelectIdKeyActivity extends FragmentActivity {
 
     }
 
-    public static class RemoteSelectIdentityKeyDialogFragment extends DialogFragment {
-        private RemoteSelectIdentityKeyPresenter presenter;
-        private RemoteSelectIdentityKeyView mvpView;
-
+    public static class RemoteSelectIdentityKeyDialogFragment
+            extends BaseRemoteDialogFragment<RemoteSelectIdentityKeyPresenter, RemoteSelectIdentityKeyView> {
         private RecyclerView keyChoiceList;
         private View buttonKeyListCancel;
         private View buttonNoKeysNew;
@@ -171,76 +165,57 @@ public class RemoteSelectIdKeyActivity extends FragmentActivity {
         private View buttonOverflow;
         private View buttonGotoOpenKeychain;
 
-        @NonNull
         @Override
-        public Dialog onCreateDialog(Bundle savedInstanceState) {
-            Activity activity = requireActivity();
+        protected int getLayoutResource() {
+            return R.layout.api_select_identity_key;
+        }
 
-            ContextThemeWrapper theme = ThemeChanger.getDialogThemeWrapper(activity);
-            CustomAlertDialogBuilder alert = new CustomAlertDialogBuilder(theme);
+        @Override
+        protected RemoteSelectIdentityKeyPresenter getActivityPresenter() {
+            return ((RemoteSelectIdKeyActivity) requireActivity()).getPresenter();
+        }
 
-            LayoutInflater layoutInflater = LayoutInflater.from(theme);
-            @SuppressLint("InflateParams")
-            ViewGroup view = (ViewGroup) layoutInflater.inflate(R.layout.api_select_identity_key, null, false);
-            alert.setView(view);
+        @Override
+        protected void setPresenterView(
+                RemoteSelectIdentityKeyPresenter presenter, RemoteSelectIdentityKeyView view) {
+            presenter.setView(view);
+        }
 
-            buttonOverflow = view.findViewById(R.id.overflow_menu);
+        @Override
+        protected void onPresenterCancel(RemoteSelectIdentityKeyPresenter presenter) {
+            presenter.onDialogCancel();
+        }
 
-            buttonKeyListCancel = view.findViewById(R.id.button_key_list_cancel);
-            buttonKeyListOther = view.findViewById(R.id.button_key_list_other);
+        @Override
+        protected void onCreateDialogView(View view, LayoutInflater layoutInflater) {
+            ViewGroup rootView = (ViewGroup) view;
 
-            buttonNoKeysNew = view.findViewById(R.id.button_no_keys_new);
-            buttonNoKeysExisting = view.findViewById(R.id.button_no_keys_existing);
-            buttonNoKeysCancel = view.findViewById(R.id.button_no_keys_cancel);
+            buttonOverflow = rootView.findViewById(R.id.overflow_menu);
 
-            buttonExplBack = view.findViewById(R.id.button_expl_back);
-            buttonExplGotIt = view.findViewById(R.id.button_expl_got_it);
+            buttonKeyListCancel = rootView.findViewById(R.id.button_key_list_cancel);
+            buttonKeyListOther = rootView.findViewById(R.id.button_key_list_other);
 
-            buttonGenOkBack = view.findViewById(R.id.button_genok_back);
-            buttonGenOkFinish = view.findViewById(R.id.button_genok_finish);
+            buttonNoKeysNew = rootView.findViewById(R.id.button_no_keys_new);
+            buttonNoKeysExisting = rootView.findViewById(R.id.button_no_keys_existing);
+            buttonNoKeysCancel = rootView.findViewById(R.id.button_no_keys_cancel);
 
-            buttonGotoOpenKeychain = view.findViewById(R.id.button_goto_openkeychain);
+            buttonExplBack = rootView.findViewById(R.id.button_expl_back);
+            buttonExplGotIt = rootView.findViewById(R.id.button_expl_got_it);
 
-            keyChoiceList = view.findViewById(R.id.identity_key_list);
-            keyChoiceList.setLayoutManager(new LinearLayoutManager(activity));
+            buttonGenOkBack = rootView.findViewById(R.id.button_genok_back);
+            buttonGenOkFinish = rootView.findViewById(R.id.button_genok_finish);
+
+            buttonGotoOpenKeychain = rootView.findViewById(R.id.button_goto_openkeychain);
+
+            keyChoiceList = rootView.findViewById(R.id.identity_key_list);
+            keyChoiceList.setLayoutManager(new LinearLayoutManager(requireActivity()));
             keyChoiceList.addItemDecoration(
-                    new DividerItemDecoration(activity, DividerItemDecoration.VERTICAL_LIST, true));
-
-            setupListenersForPresenter();
-            mvpView = createMvpView(view, layoutInflater);
-
-            return alert.create();
+                    new DividerItemDecoration(requireActivity(), DividerItemDecoration.VERTICAL_LIST, true));
         }
 
         @Override
-        public void onActivityCreated(Bundle savedInstanceState) {
-            super.onActivityCreated(savedInstanceState);
-
-            presenter = ((RemoteSelectIdKeyActivity) requireActivity()).presenter;
-            presenter.setView(mvpView);
-        }
-
-        @Override
-        public void onCancel(DialogInterface dialog) {
-            super.onCancel(dialog);
-
-            if (presenter != null) {
-                presenter.onDialogCancel();
-            }
-        }
-
-        @Override
-        public void onDismiss(DialogInterface dialog) {
-            super.onDismiss(dialog);
-
-            if (presenter != null) {
-                presenter.setView(null);
-                presenter = null;
-            }
-        }
-
-        @NonNull
-        private RemoteSelectIdentityKeyView createMvpView(final ViewGroup rootView, LayoutInflater layoutInflater) {
+        protected RemoteSelectIdentityKeyView createMvpView(View view, LayoutInflater layoutInflater) {
+            final ViewGroup rootView = (ViewGroup) view;
             // final ImageView iconClientApp = rootView.findViewById(R.id.icon_client_app);
             final DialogKeyChoiceAdapter keyChoiceAdapter = new DialogKeyChoiceAdapter(requireContext(), layoutInflater);
             final TextView titleText = rootView.findViewById(R.id.text_title_select_key);
@@ -252,26 +227,14 @@ public class RemoteSelectIdKeyActivity extends FragmentActivity {
             return new RemoteSelectIdentityKeyView() {
                 @Override
                 public void finishAndReturn(long masterKeyId) {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
                     Intent resultData = new Intent();
                     resultData.putExtra(OpenPgpApi.RESULT_SIGN_KEY_ID, masterKeyId);
-                    activity.setResult(RESULT_OK, resultData);
-                    activity.finish();
+                    finishActivityWithResult(resultData);
                 }
 
                 @Override
                 public void finishAsCancelled() {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    activity.setResult(RESULT_CANCELED);
-                    activity.finish();
+                    finishActivityAsCancelled();
                 }
 
                 @Override
@@ -409,7 +372,8 @@ public class RemoteSelectIdKeyActivity extends FragmentActivity {
             };
         }
 
-        private void setupListenersForPresenter() {
+        @Override
+        protected void setupListenersForPresenter() {
             buttonOverflow.setOnClickListener(view -> presenter.onClickOverflowMenu());
 
             buttonKeyListOther.setOnClickListener(view -> presenter.onClickKeyListOther());
@@ -462,13 +426,13 @@ public class RemoteSelectIdKeyActivity extends FragmentActivity {
                         @Override
                         public void onCryptoOperationError(ImportKeyResult result) {
                             currentlyImportingParcel = null;
-                            presenter.onImportOpError();
+                            getPresenter().onImportOpError();
                         }
 
                         @Override
                         public void onCryptoOperationSuccess(ImportKeyResult result) {
                             currentlyImportingParcel = null;
-                            presenter.onImportOpSuccess(result);
+                            getPresenter().onImportOpSuccess(result);
                         }
                     }, null);
 
