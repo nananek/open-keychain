@@ -68,6 +68,7 @@ public class ModifyPinTokenOp {
         if (!response.isSuccess()) {
             throw new CardException("Failed to change PIN", response.getSw());
         }
+        connection.clearCachedTokenPin();
     }
 
     /**

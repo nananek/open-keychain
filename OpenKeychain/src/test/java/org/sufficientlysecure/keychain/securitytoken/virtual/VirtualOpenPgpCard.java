@@ -127,6 +127,10 @@ public class VirtualOpenPgpCard implements Transport {
         return aid.clone();
     }
 
+    public int getPw1TriesLeft() {
+        return pw1TriesLeft;
+    }
+
     public byte[] getAuthFingerprint() {
         return fingerprintOf(authKey);
     }

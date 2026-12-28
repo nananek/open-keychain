@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 import android.content.Context;
 import android.os.SystemClock;
@@ -30,6 +31,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo.TokenType;
+import org.sufficientlysecure.keychain.service.PassphraseCacheService;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo.TransportType;
 import org.sufficientlysecure.keychain.util.Passphrase;
 import timber.log.Timber;
@@ -55,10 +57,12 @@ public class SecurityTokenConnection {
     @NonNull
     private final Transport transport;
     @Nullable
-    private final Passphrase cachedPin;
+    private Passphrase cachedPin;
     private final OpenPgpCommandApduFactory commandFactory;
 
     private TokenType tokenType;
+    @Nullable
+    private Context applicationContext;
     private CardCapabilities cardCapabilities;
     private OpenPgpCapabilities openPgpCapabilities;
     private KdfParameters kdfParameters;
@@ -68,6 +72,7 @@ public class SecurityTokenConnection {
     private boolean isPw1ValidatedForSignature; // Mode 81
     private boolean isPw1ValidatedForOther; // Mode 82
     private boolean isPw3Validated;
+    private boolean isPw1PinVerified;
 
 
     public static SecurityTokenConnection getInstanceForTransport(
@@ -84,6 +89,37 @@ public class SecurityTokenConnection {
         sCachedInstance = null;
     }
 
+    public void updateCachedPin(@Nullable Passphrase pin) {
+        if (Objects.equals(cachedPin, pin)) {
+            return;
+        }
+        cachedPin = pin;
+        isPw1ValidatedForSignature = false;
+        isPw1ValidatedForOther = false;
+        isPw1PinVerified = false;
+    }
+
+    public boolean isPw1PinVerified() {
+        return isPw1PinVerified;
+    }
+
+    public void disconnect() {
+        if (sCachedInstance == this) {
+            sCachedInstance = null;
+        }
+        transport.release();
+    }
+
+    public void clearCachedTokenPin() {
+        if (applicationContext == null || openPgpCapabilities == null) {
+            return;
+        }
+        byte[] tokenAid = openPgpCapabilities.getAid();
+        if (tokenAid != null && tokenAid.length > 0) {
+            PassphraseCacheService.clearCachedTokenPin(applicationContext, tokenAid);
+        }
+    }
+
 
     @VisibleForTesting
     SecurityTokenConnection(@NonNull Transport transport, @Nullable Passphrase pin,
@@ -97,6 +133,9 @@ public class SecurityTokenConnection {
     // region connection management
 
     public void connectIfNecessary(Context context) throws IOException {
+        if (applicationContext == null) {
+            applicationContext = context.getApplicationContext();
+        }
         if (isConnected()) {
             refreshConnectionCapabilities();
             return;
@@ -131,6 +170,7 @@ public class SecurityTokenConnection {
             isPw1ValidatedForSignature = false;
             isPw1ValidatedForOther = false;
             isPw3Validated = false;
+            isPw1PinVerified = false;
 
             smEstablishIfAvailable(context);
         } catch (IOException e) {
@@ -373,6 +413,7 @@ public class SecurityTokenConnection {
         }
 
         isPw1ValidatedForSignature = true;
+        isPw1PinVerified = true;
     }
 
     public void verifyPinForOther() throws IOException {
@@ -399,6 +440,7 @@ public class SecurityTokenConnection {
         }
 
         isPw1ValidatedForOther = true;
+        isPw1PinVerified = true;
     }
 
     public void verifyAdminPin(Passphrase adminPin) throws IOException {

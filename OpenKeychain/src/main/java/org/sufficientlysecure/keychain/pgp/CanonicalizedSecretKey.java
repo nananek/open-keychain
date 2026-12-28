@@ -148,6 +148,12 @@ public class CanonicalizedSecretKey extends CanonicalizedPublicKey {
      * ever be called by {@link KeyWritableRepository} for the purpose of caching its output
      * in the database.
      */
+    public boolean isDivertToCard() {
+        S2K s2k = mSecretKey.getS2K();
+        return s2k != null && s2k.getType() == S2K.GNU_DUMMY_S2K
+                && s2k.getProtectionMode() == S2K.GNU_PROTECTION_MODE_DIVERT_TO_CARD;
+    }
+
     public SecretKeyType getSecretKeyTypeSuperExpensive() {
         S2K s2k = mSecretKey.getS2K();
         if (s2k != null && s2k.getType() == S2K.GNU_DUMMY_S2K) {

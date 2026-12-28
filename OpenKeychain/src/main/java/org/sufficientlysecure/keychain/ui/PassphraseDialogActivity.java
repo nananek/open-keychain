@@ -568,8 +568,9 @@ public class PassphraseDialogActivity extends FragmentActivity {
                     // cache the new passphrase as specified in CryptoInputParcel
                     Timber.d("Everything okay!");
 
-                    if (mRequiredInput.mSkipCaching) {
-                        Timber.d("Not caching entered passphrase!");
+                    boolean isSecurityTokenPin = unlockedKey.isDivertToCard();
+                    if (mRequiredInput.mSkipCaching || isSecurityTokenPin) {
+                        Timber.d("Not caching entered passphrase in key passphrase cache!");
                     } else {
                         Timber.d("Caching entered passphrase");
 

@@ -18,7 +18,10 @@
 package org.sufficientlysecure.keychain.service;
 
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 
 import android.app.AlarmManager;
 import android.app.Notification;
@@ -39,6 +42,7 @@ import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
 
+import androidx.annotation.Nullable;
 import androidx.collection.LongSparseArray;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationCompat.Builder;
@@ -87,9 +91,19 @@ public class PassphraseCacheService extends Service {
             + "PASSPHRASE_CACHE_GET";
     public static final String ACTION_PASSPHRASE_CACHE_CLEAR = Constants.INTENT_PREFIX
             + "PASSPHRASE_CACHE_CLEAR";
+    public static final String ACTION_TOKEN_PIN_CACHE_ADD = Constants.INTENT_PREFIX
+            + "TOKEN_PIN_CACHE_ADD";
+    public static final String ACTION_TOKEN_PIN_CACHE_GET = Constants.INTENT_PREFIX
+            + "TOKEN_PIN_CACHE_GET";
+    public static final String ACTION_TOKEN_PIN_CACHE_GET_ALL = Constants.INTENT_PREFIX
+            + "TOKEN_PIN_CACHE_GET_ALL";
+    public static final String ACTION_TOKEN_PIN_CACHE_CLEAR = Constants.INTENT_PREFIX
+            + "TOKEN_PIN_CACHE_CLEAR";
 
     public static final String BROADCAST_ACTION_PASSPHRASE_CACHE_SERVICE = Constants.INTENT_PREFIX
             + "PASSPHRASE_CACHE_BROADCAST";
+    public static final String BROADCAST_ACTION_TOKEN_PIN_CACHE_SERVICE = Constants.INTENT_PREFIX
+            + "TOKEN_PIN_CACHE_BROADCAST";
 
     public static final String EXTRA_TTL = "ttl";
     public static final String EXTRA_KEY_ID = "key_id";
@@ -97,6 +111,9 @@ public class PassphraseCacheService extends Service {
     public static final String EXTRA_PASSPHRASE = "passphrase";
     public static final String EXTRA_MESSENGER = "messenger";
     public static final String EXTRA_USER_ID = "user_id";
+    public static final String EXTRA_TOKEN_AID = "token_aid";
+    public static final String EXTRA_TOKEN_AID_KEY = "token_aid_key";
+    public static final String EXTRA_TOKEN_PIN_ENTRIES = "token_pin_entries";
 
     private static final int DEFAULT_TTL = 0;
 
@@ -106,6 +123,7 @@ public class PassphraseCacheService extends Service {
     private BroadcastReceiver mIntentReceiver;
 
     private LongSparseArray<CachedPassphrase> mPassphraseCache = new LongSparseArray<>();
+    private final TokenPinCache mTokenPinCache = new TokenPinCache();
 
     Context mContext;
 
@@ -162,6 +180,35 @@ public class PassphraseCacheService extends Service {
         context.startService(intent);
     }
 
+    public static void addCachedTokenPin(Context context, byte[] tokenAid, Passphrase pin,
+            String label, int timeToLiveSeconds) {
+        Timber.d("PassphraseCacheService.addCachedTokenPin() for " + TokenPinCache.keyForAid(tokenAid));
+
+        Intent intent = new Intent(context, PassphraseCacheService.class);
+        intent.setAction(ACTION_TOKEN_PIN_CACHE_ADD);
+        intent.putExtra(EXTRA_TTL, timeToLiveSeconds);
+        intent.putExtra(EXTRA_PASSPHRASE, pin);
+        intent.putExtra(EXTRA_TOKEN_AID, tokenAid);
+        intent.putExtra(EXTRA_USER_ID, label);
+
+        context.startService(intent);
+    }
+
+    public static void addCachedTokenPin(Context context, byte[] tokenAid, Passphrase pin,
+            int timeToLiveSeconds) {
+        addCachedTokenPin(context, tokenAid, pin, TokenPinCache.keyForAid(tokenAid), timeToLiveSeconds);
+    }
+
+    public static void clearCachedTokenPin(Context context, byte[] tokenAid) {
+        Timber.d("PassphraseCacheService.clearCachedTokenPin() for " + TokenPinCache.keyForAid(tokenAid));
+
+        Intent intent = new Intent(context, PassphraseCacheService.class);
+        intent.setAction(ACTION_TOKEN_PIN_CACHE_CLEAR);
+        intent.putExtra(EXTRA_TOKEN_AID, tokenAid);
+
+        context.startService(intent);
+    }
+
     /**
      * Gets a cached passphrase from memory by sending an intent to the service. This method is
      * designed to wait until the service returns the passphrase.
@@ -174,7 +221,38 @@ public class PassphraseCacheService extends Service {
 
         Intent intent = new Intent(context, PassphraseCacheService.class);
         intent.setAction(ACTION_PASSPHRASE_CACHE_GET);
+        intent.putExtra(EXTRA_KEY_ID, masterKeyId);
+        intent.putExtra(EXTRA_SUBKEY_ID, subKeyId);
 
+        Bundle returnData = sendPassphraseCacheGetIntent(context, intent);
+        return returnData.getParcelable(EXTRA_PASSPHRASE);
+    }
+
+    @Nullable
+    public static Passphrase getCachedTokenPin(Context context, byte[] tokenAid) throws KeyNotFoundException {
+        Timber.d("PassphraseCacheService.getCachedTokenPin() for token AID " + TokenPinCache.keyForAid(tokenAid));
+
+        Intent intent = new Intent(context, PassphraseCacheService.class);
+        intent.setAction(ACTION_TOKEN_PIN_CACHE_GET);
+        intent.putExtra(EXTRA_TOKEN_AID, tokenAid);
+
+        Bundle returnData = sendPassphraseCacheGetIntent(context, intent);
+        return returnData.getParcelable(EXTRA_PASSPHRASE);
+    }
+
+    public static List<TokenPinCache.Entry> getCachedTokenPins(Context context) throws KeyNotFoundException {
+        Intent intent = new Intent(context, PassphraseCacheService.class);
+        intent.setAction(ACTION_TOKEN_PIN_CACHE_GET_ALL);
+
+        Bundle returnData = sendPassphraseCacheGetIntent(context, intent);
+        ArrayList<TokenPinCache.Entry> entries = returnData.getParcelableArrayList(EXTRA_TOKEN_PIN_ENTRIES);
+        if (entries == null) {
+            return Collections.emptyList();
+        }
+        return entries;
+    }
+
+    private static Bundle sendPassphraseCacheGetIntent(Context context, Intent intent) throws KeyNotFoundException {
         final Object mutex = new Object();
         final Message returnMessage = Message.obtain();
 
@@ -196,8 +274,6 @@ public class PassphraseCacheService extends Service {
 
         // Create a new Messenger for the communication back
         Messenger messenger = new Messenger(returnHandler);
-        intent.putExtra(EXTRA_KEY_ID, masterKeyId);
-        intent.putExtra(EXTRA_SUBKEY_ID, subKeyId);
         intent.putExtra(EXTRA_MESSENGER, messenger);
         // send intent to this service
         context.startService(intent);
@@ -216,8 +292,11 @@ public class PassphraseCacheService extends Service {
         switch (returnMessage.what) {
             case MSG_PASSPHRASE_CACHE_GET_OKAY:
                 Bundle returnData = returnMessage.getData();
+                if (returnData == null) {
+                    returnData = new Bundle();
+                }
                 returnData.setClassLoader(context.getClassLoader());
-                return returnData.getParcelable(EXTRA_PASSPHRASE);
+                return returnData;
             case MSG_PASSPHRASE_CACHE_GET_KEY_NOT_FOUND:
                 throw new KeyNotFoundException();
             default:
@@ -260,6 +339,11 @@ public class PassphraseCacheService extends Service {
                 throw new KeyRepository.NotFoundException("secret key for this subkey is not available");
             case GNU_DUMMY:
                 throw new KeyRepository.NotFoundException("secret key for stripped subkey is not available");
+            case DIVERT_TO_CARD:
+                // Security token PINs are cached separately per token AID, never in the
+                // master/subkey key-ring passphrase cache.
+                Timber.d("PassphraseCacheService: security token PIN requested from key passphrase cache");
+                return null;
         }
 
         // get cached passphrase
@@ -311,6 +395,11 @@ public class PassphraseCacheService extends Service {
                         removeTimeoutedPassphrase(keyId);
                     }
 
+                    if (action.equals(BROADCAST_ACTION_TOKEN_PIN_CACHE_SERVICE)) {
+                        String tokenAidKey = intent.getStringExtra(EXTRA_TOKEN_AID_KEY);
+                        removeTimeoutedTokenPin(tokenAidKey);
+                    }
+
                     if (action.equals(Intent.ACTION_SCREEN_OFF)) {
                         removeScreenLockPassphrases();
                     }
@@ -319,9 +408,12 @@ public class PassphraseCacheService extends Service {
 
             IntentFilter filter = new IntentFilter();
             filter.addAction(BROADCAST_ACTION_PASSPHRASE_CACHE_SERVICE);
+            filter.addAction(BROADCAST_ACTION_TOKEN_PIN_CACHE_SERVICE);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
             if (VERSION.SDK_INT >= VERSION_CODES.TIRAMISU) {
-                registerReceiver(mIntentReceiver, filter, RECEIVER_EXPORTED);
+                // Timeout broadcasts are package-scoped to this app; ACTION_SCREEN_OFF is a
+                // system broadcast. The receiver itself does not need to be exported.
+                registerReceiver(mIntentReceiver, filter, RECEIVER_NOT_EXPORTED);
             } else {
                 registerReceiver(mIntentReceiver, filter);
             }
@@ -333,9 +425,18 @@ public class PassphraseCacheService extends Service {
      */
     private static PendingIntent buildIntent(Context context, long referenceKeyId) {
         Intent intent = new Intent(BROADCAST_ACTION_PASSPHRASE_CACHE_SERVICE);
+        intent.setPackage(context.getPackageName());
         intent.putExtra(EXTRA_KEY_ID, referenceKeyId);
         // request code should be unique for each PendingIntent, thus keyId is used
         return PendingIntent.getBroadcast(context, (int) referenceKeyId, intent,
+                PendingIntent.FLAG_CANCEL_CURRENT | Constants.FLAG_IMMUTABLE_COMPAT);
+    }
+
+    private static PendingIntent buildTokenPinIntent(Context context, String tokenAidKey) {
+        Intent intent = new Intent(BROADCAST_ACTION_TOKEN_PIN_CACHE_SERVICE);
+        intent.setPackage(context.getPackageName());
+        intent.putExtra(EXTRA_TOKEN_AID_KEY, tokenAidKey);
+        return PendingIntent.getBroadcast(context, tokenAidKey.hashCode(), intent,
                 PendingIntent.FLAG_CANCEL_CURRENT | Constants.FLAG_IMMUTABLE_COMPAT);
     }
 
@@ -389,6 +490,75 @@ public class PassphraseCacheService extends Service {
 
                 break;
             }
+            case ACTION_TOKEN_PIN_CACHE_ADD: {
+                byte[] tokenAid = intent.getByteArrayExtra(EXTRA_TOKEN_AID);
+                Passphrase pin = intent.getParcelableExtra(EXTRA_PASSPHRASE);
+                String label = intent.getStringExtra(EXTRA_USER_ID);
+                long timeoutTtl = intent.getIntExtra(EXTRA_TTL, DEFAULT_TTL);
+
+                if (tokenAid == null || tokenAid.length == 0 || pin == null) {
+                    Timber.e("PassphraseCacheService: Bad token PIN add request!");
+                    break;
+                }
+
+                String tokenAidKey = TokenPinCache.keyForAid(tokenAid);
+                String entryLabel = label != null ? label : tokenAidKey;
+                Timber.d("PassphraseCacheService: Received ACTION_TOKEN_PIN_CACHE_ADD for "
+                        + tokenAidKey + ", ttl: " + timeoutTtl);
+
+                mTokenPinCache.put(tokenAid, pin, entryLabel);
+
+                if (timeoutTtl > 0L && timeoutTtl < Integer.MAX_VALUE) {
+                    long triggerTime = new Date().getTime() + (timeoutTtl * 1000L);
+                    AlarmManager am = (AlarmManager) this.getSystemService(Context.ALARM_SERVICE);
+                    am.set(AlarmManager.RTC_WAKEUP, triggerTime, buildTokenPinIntent(this, tokenAidKey));
+                }
+                break;
+            }
+            case ACTION_TOKEN_PIN_CACHE_GET: {
+                byte[] tokenAid = intent.getByteArrayExtra(EXTRA_TOKEN_AID);
+                Messenger messenger = intent.getParcelableExtra(EXTRA_MESSENGER);
+                TokenPinCache.Entry entry = tokenAid != null ? mTokenPinCache.get(tokenAid) : null;
+
+                Message msg = Message.obtain();
+                msg.what = MSG_PASSPHRASE_CACHE_GET_OKAY;
+                Bundle bundle = new Bundle();
+                bundle.putParcelable(EXTRA_PASSPHRASE,
+                        entry != null ? entry.getPassphrase() : null);
+                msg.setData(bundle);
+
+                sendPassphraseMessage(messenger, msg);
+                break;
+            }
+            case ACTION_TOKEN_PIN_CACHE_GET_ALL: {
+                Messenger messenger = intent.getParcelableExtra(EXTRA_MESSENGER);
+
+                Message msg = Message.obtain();
+                msg.what = MSG_PASSPHRASE_CACHE_GET_OKAY;
+                Bundle bundle = new Bundle();
+                bundle.putParcelableArrayList(EXTRA_TOKEN_PIN_ENTRIES,
+                        new ArrayList<>(mTokenPinCache.entries()));
+                msg.setData(bundle);
+
+                sendPassphraseMessage(messenger, msg);
+                break;
+            }
+            case ACTION_TOKEN_PIN_CACHE_CLEAR: {
+                AlarmManager am = (AlarmManager) this.getSystemService(Context.ALARM_SERVICE);
+                byte[] tokenAid = intent.getByteArrayExtra(EXTRA_TOKEN_AID);
+                if (tokenAid != null && tokenAid.length > 0) {
+                    String tokenAidKey = TokenPinCache.keyForAid(tokenAid);
+                    am.cancel(buildTokenPinIntent(this, tokenAidKey));
+                    TokenPinCache.Entry entry = mTokenPinCache.getByKey(tokenAidKey);
+                    if (entry != null) {
+                        entry.getPassphrase().removeFromMemory();
+                    }
+                    mTokenPinCache.removeByKey(tokenAidKey);
+                } else {
+                    clearAllTokenPins(am);
+                }
+                break;
+            }
             case ACTION_PASSPHRASE_CACHE_GET: {
                 long masterKeyId = intent.getLongExtra(EXTRA_KEY_ID, Constants.key.symmetric);
                 long subKeyId = intent.getLongExtra(EXTRA_SUBKEY_ID, Constants.key.symmetric);
@@ -412,11 +582,7 @@ public class PassphraseCacheService extends Service {
                     msg.what = MSG_PASSPHRASE_CACHE_GET_KEY_NOT_FOUND;
                 }
 
-                try {
-                    messenger.send(msg);
-                } catch (RemoteException e) {
-                    Timber.e(e, "PassphraseCacheService: Sending message failed");
-                }
+                sendPassphraseMessage(messenger, msg);
                 break;
             }
             case ACTION_PASSPHRASE_CACHE_CLEAR: {
@@ -444,6 +610,7 @@ public class PassphraseCacheService extends Service {
                         }
                     }
                     mPassphraseCache.clear();
+                    clearAllTokenPins(am);
 
                 }
                 break;
@@ -457,6 +624,17 @@ public class PassphraseCacheService extends Service {
         updateService();
 
         return START_STICKY;
+    }
+
+    private static void sendPassphraseMessage(@Nullable Messenger messenger, Message msg) {
+        if (messenger == null) {
+            return;
+        }
+        try {
+            messenger.send(msg);
+        } catch (RemoteException e) {
+            Timber.e(e, "PassphraseCacheService: Sending message failed");
+        }
     }
 
     /** Called when one specific passphrase for keyId timed out. */
@@ -477,6 +655,33 @@ public class PassphraseCacheService extends Service {
         updateService();
     }
 
+    private void removeTimeoutedTokenPin(@Nullable String tokenAidKey) {
+        if (tokenAidKey == null) {
+            return;
+        }
+        TokenPinCache.Entry entry = mTokenPinCache.getByKey(tokenAidKey);
+        if (entry != null) {
+            entry.getPassphrase().removeFromMemory();
+            mTokenPinCache.removeByKey(tokenAidKey);
+        }
+        Timber.d("PassphraseCacheService Token PIN for token " + tokenAidKey + " removed from memory!");
+        updateService();
+    }
+
+    private void clearAllTokenPins(@Nullable AlarmManager am) {
+        if (am != null) {
+            for (TokenPinCache.Entry entry : mTokenPinCache.entries()) {
+                am.cancel(buildTokenPinIntent(this, entry.getTokenAidKey()));
+                entry.getPassphrase().removeFromMemory();
+            }
+        } else {
+            for (TokenPinCache.Entry entry : mTokenPinCache.entries()) {
+                entry.getPassphrase().removeFromMemory();
+            }
+        }
+        mTokenPinCache.clear();
+    }
+
     private void removeScreenLockPassphrases() {
 
         for (int i = 0; i < mPassphraseCache.size(); ) {
@@ -490,13 +695,16 @@ public class PassphraseCacheService extends Service {
             i += 1;
         }
 
+        AlarmManager am = (AlarmManager) this.getSystemService(Context.ALARM_SERVICE);
+        clearAllTokenPins(am);
+
         Timber.d("PassphraseCacheService Removing all cached-until-lock passphrases from memory!");
 
         updateService();
     }
 
     private void updateService() {
-        if (mPassphraseCache.size() > 0) {
+        if (mPassphraseCache.size() > 0 || mTokenPinCache.size() > 0) {
             startForeground(NotificationIds.PASSPHRASE_CACHE, getNotification());
         } else {
             // stop whole service if no cached passphrases remaining
@@ -509,11 +717,12 @@ public class PassphraseCacheService extends Service {
     private Notification getNotification() {
         NotificationChannelManager.getInstance(this).createNotificationChannelsIfNecessary();
 
+        int totalCacheSize = mPassphraseCache.size() + mTokenPinCache.size();
         Builder builder = new Builder(this, NotificationChannelManager.PASSPHRASE_CACHE);
         builder.setSmallIcon(R.drawable.ic_stat_notify_24dp)
                 .setColor(getResources().getColor(R.color.primary))
                 .setContentTitle(getResources().getQuantityString(R.plurals.passp_cache_notif_n_keys,
-                        mPassphraseCache.size(), mPassphraseCache.size()))
+                        totalCacheSize, totalCacheSize))
                 .setContentText(getString(R.string.passp_cache_notif_touch_to_clear))
                 .setPriority(NotificationCompat.PRIORITY_LOW);
 
@@ -524,6 +733,9 @@ public class PassphraseCacheService extends Service {
         // Moves events into the big view
         for (int i = 0; i < mPassphraseCache.size(); i++) {
             inboxStyle.addLine(mPassphraseCache.valueAt(i).mPrimaryUserId);
+        }
+        for (TokenPinCache.Entry entry : mTokenPinCache.entries()) {
+            inboxStyle.addLine(entry.getLabel());
         }
 
         // Moves the big view style object into the notification object.
