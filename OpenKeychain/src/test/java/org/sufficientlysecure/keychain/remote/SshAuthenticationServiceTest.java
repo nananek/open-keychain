@@ -2,6 +2,7 @@ package org.sufficientlysecure.keychain.remote;
 
 import java.lang.reflect.Field;
 import java.security.PublicKey;
+import java.util.Arrays;
 
 import android.content.Intent;
 
@@ -19,8 +20,12 @@ import org.sufficientlysecure.keychain.daos.KeyRepository;
 import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKey;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey.SecretKeyType;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
+import org.sufficientlysecure.keychain.util.IterableIterator;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.mockito.Matchers.any;
@@ -268,6 +273,70 @@ public class SshAuthenticationServiceTest {
         SshAuthenticationApiError error = result.getParcelableExtra(SshAuthenticationApi.EXTRA_ERROR);
         assertNotNull(error);
         assertEquals(SshAuthenticationApiError.NO_AUTH_KEY, error.getError());
+    }
+
+    @Test
+    public void getAuthKeysExcludesUnusableAuthSubkeys() throws Exception {
+        long masterKeyId = 0x1111111111111111L;
+        long usableKeyId = 0x1000000000000001L;
+
+        CanonicalizedPublicKeyRing publicKeyRing = mock(CanonicalizedPublicKeyRing.class);
+        CanonicalizedPublicKey masterKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedPublicKey usableKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedPublicKey revokedKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedPublicKey expiredKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedPublicKey insecureKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedPublicKey nonAuthKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedPublicKey dummyKey = mock(CanonicalizedPublicKey.class);
+        CanonicalizedSecretKeyRing secretKeyRing = mock(CanonicalizedSecretKeyRing.class);
+        CanonicalizedSecretKey usableSecretKey = mock(CanonicalizedSecretKey.class);
+        CanonicalizedSecretKey dummySecretKey = mock(CanonicalizedSecretKey.class);
+        UnifiedKeyInfo unifiedKeyInfo = mock(UnifiedKeyInfo.class);
+        long dummyKeyId = 0x1000000000000002L;
+
+        when(masterKey.isMasterKey()).thenReturn(true);
+        when(usableKey.getKeyId()).thenReturn(usableKeyId);
+        when(usableKey.canAuthenticate()).thenReturn(true);
+        when(usableKey.isValid()).thenReturn(true);
+        when(usableKey.isSecure()).thenReturn(true);
+        when(dummyKey.getKeyId()).thenReturn(dummyKeyId);
+        when(dummyKey.canAuthenticate()).thenReturn(true);
+        when(dummyKey.isValid()).thenReturn(true);
+        when(dummyKey.isSecure()).thenReturn(true);
+        when(revokedKey.canAuthenticate()).thenReturn(true);
+        when(revokedKey.isRevoked()).thenReturn(true);
+        when(expiredKey.canAuthenticate()).thenReturn(true);
+        when(expiredKey.isExpired()).thenReturn(true);
+        when(insecureKey.canAuthenticate()).thenReturn(true);
+        when(insecureKey.isValid()).thenReturn(true);
+        when(insecureKey.isSecure()).thenReturn(false);
+        when(nonAuthKey.canAuthenticate()).thenReturn(false);
+
+        when(publicKeyRing.publicKeyIterator()).thenReturn(new IterableIterator<>(Arrays.asList(
+                masterKey, usableKey, dummyKey, revokedKey, expiredKey, insecureKey, nonAuthKey).iterator()));
+        when(keyRepository.getMasterKeyIdBySubkeyId(masterKeyId)).thenReturn(masterKeyId);
+        when(keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)).thenReturn(publicKeyRing);
+        when(keyRepository.getCanonicalizedSecretKeyRing(masterKeyId)).thenReturn(secretKeyRing);
+        when(secretKeyRing.getSecretKey(usableKeyId)).thenReturn(usableSecretKey);
+        when(secretKeyRing.getSecretKey(dummyKeyId)).thenReturn(dummySecretKey);
+        when(keyRepository.getSecretKeyType(usableKeyId)).thenReturn(SecretKeyType.PASSPHRASE);
+        when(keyRepository.getSecretKeyType(dummyKeyId)).thenReturn(SecretKeyType.GNU_DUMMY);
+        when(keyRepository.getEffectiveAuthenticationKeyId(masterKeyId)).thenReturn(usableKeyId);
+        when(keyRepository.getUnifiedKeyInfo(masterKeyId)).thenReturn(unifiedKeyInfo);
+        when(unifiedKeyInfo.user_id()).thenReturn("Test User");
+
+        Intent request = new Intent(SshAuthenticationApi.ACTION_GET_AUTH_KEYS);
+        request.putExtra(SshAuthenticationApi.EXTRA_API_VERSION, SshAuthenticationApi.API_VERSION);
+        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, String.valueOf(masterKeyId));
+
+        Intent result = execute(request);
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_SUCCESS,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        assertArrayEquals(new String[] { String.valueOf(usableKeyId) },
+                result.getStringArrayExtra(SshAuthenticationApi.EXTRA_KEY_IDS));
+        assertArrayEquals(new String[] { "Test User (" + Long.toHexString(usableKeyId) + ")" },
+                result.getStringArrayExtra(SshAuthenticationApi.EXTRA_KEY_DESCRIPTIONS));
     }
 
     private Intent execute(Intent request) throws Exception {
