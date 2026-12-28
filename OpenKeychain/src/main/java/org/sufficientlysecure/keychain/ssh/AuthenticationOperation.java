@@ -18,7 +18,6 @@
 package org.sufficientlysecure.keychain.ssh;
 
 
-import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
@@ -31,19 +30,14 @@ import org.bouncycastle.openpgp.AuthenticationSignatureGenerator;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.operator.jcajce.NfcSyncPGPContentSignerBuilder;
 import org.sufficientlysecure.keychain.operations.BaseOperation;
+import org.sufficientlysecure.keychain.operations.SecretKeyUnlockHelper;
 import org.sufficientlysecure.keychain.operations.results.OperationResult.LogType;
 import org.sufficientlysecure.keychain.operations.results.OperationResult.OperationLog;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey;
-import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
-import org.sufficientlysecure.keychain.pgp.PassphraseCacheInterface;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
-import org.sufficientlysecure.keychain.remote.AllowedKeysPolicy;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
-import org.sufficientlysecure.keychain.daos.KeyRepository.NotFoundException;
-import org.sufficientlysecure.keychain.securitytoken.SecurityTokenSubkeyMatcher;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
-import org.sufficientlysecure.keychain.util.Passphrase;
 import timber.log.Timber;
 
 import static java.lang.String.format;
@@ -61,6 +55,25 @@ import static java.lang.String.format;
  * @see AuthenticationParcel
  */
 public class AuthenticationOperation extends BaseOperation<AuthenticationParcel> {
+
+    private static final SecretKeyUnlockHelper.ResultAdapter<AuthenticationResult> AUTH_UNLOCK_RESULT_ADAPTER =
+            new SecretKeyUnlockHelper.ResultAdapter<AuthenticationResult>() {
+                @Override
+                public AuthenticationResult keyDisallowed(OperationLog log) {
+                    return new AuthenticationResult(AuthenticationResult.RESULT_KEY_DISALLOWED, log);
+                }
+
+                @Override
+                public AuthenticationResult error(OperationLog log) {
+                    return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
+                }
+
+                @Override
+                public AuthenticationResult pending(OperationLog log, RequiredInputParcel requiredInput,
+                        CryptoInputParcel cryptoInput) {
+                    return new AuthenticationResult(log, requiredInput, cryptoInput);
+                }
+            };
 
     public AuthenticationOperation(Context context, KeyRepository keyRepository) {
         super(context, keyRepository, null);
@@ -104,138 +117,16 @@ public class AuthenticationOperation extends BaseOperation<AuthenticationParcel>
         int hashAlgorithm = data.getHashAlgorithm();
 
         long authMasterKeyId = data.getAuthenticationMasterKeyId();
-        Long authSubKeyId = data.getAuthenticationSubKeyId();
-        if (authSubKeyId == null) {
-            try { // Get the key id of the authentication key belonging to the master key id
-                authSubKeyId = mKeyRepository.getEffectiveAuthenticationKeyId(authMasterKeyId);
-            } catch (NotFoundException e) {
-                log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
-                return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-            }
+        SecretKeyUnlockHelper.Result<AuthenticationResult> unlockResult =
+                SecretKeyUnlockHelper.unlockForAuthentication(
+                        mKeyRepository, this, cryptoInput, log, indent,
+                        authMasterKeyId, data.getAuthenticationSubKeyId(),
+                        cryptoInput.getSecurityTokenSubkeyId(), data.getAllowedAuthenticationKeyIds(),
+                        AUTH_UNLOCK_RESULT_ADAPTER);
+        if (!unlockResult.isSuccess()) {
+            return unlockResult.getResult();
         }
-
-        // Get keyring with the authentication key
-        CanonicalizedSecretKeyRing authKeyRing;
-        try {
-            authKeyRing = mKeyRepository.getCanonicalizedSecretKeyRing(authMasterKeyId);
-        } catch (KeyRepository.NotFoundException e) {
-            log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
-            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-        }
-
-        Long securityTokenSubkeyId = cryptoInput.getSecurityTokenSubkeyId();
-        if (securityTokenSubkeyId != null) {
-            try {
-                authSubKeyId = SecurityTokenSubkeyMatcher.resolveTokenSubkey(
-                        mKeyRepository, authMasterKeyId, authSubKeyId, securityTokenSubkeyId,
-                        SecurityTokenSubkeyMatcher.Usage.AUTHENTICATE);
-            } catch (IOException e) {
-                log.add(LogType.MSG_AUTH_ERROR_NFC, indent);
-                return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-            }
-        }
-
-        CanonicalizedSecretKey authKey = authKeyRing.getSecretKey(authSubKeyId);
-        if (authKey == null) {
-            log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
-            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-        }
-
-        // Make sure the client is allowed to access this key
-        AllowedKeysPolicy.Decision accessDecision =
-                new AllowedKeysPolicy(data.getAllowedAuthenticationKeyIds()).check(authMasterKeyId);
-        if (!accessDecision.isAllowed()) {
-            // this key is in our db, but NOT allowed!
-            log.add(LogType.MSG_AUTH_ERROR_KEY_NOT_ALLOWED, indent + 1);
-            return new AuthenticationResult(AuthenticationResult.RESULT_KEY_DISALLOWED, log);
-        }
-
-        // Make sure key is not expired or revoked
-        if (authKeyRing.isExpired() || authKeyRing.isRevoked()
-                || authKey.isExpired() || authKey.isRevoked()) {
-            log.add(LogType.MSG_AUTH_ERROR_REVOKED_OR_EXPIRED, indent);
-            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-        }
-
-        // Keep the runtime gate aligned with validKeys: reject future binding signatures and
-        // insecure keys, not just revoked/expired ones.
-        if (!authKeyRing.isSecure() || !authKey.isValid() || !authKey.isSecure()) {
-            log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
-            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-        }
-
-        // Make sure the selected key is allowed to authenticate
-        if (!authKey.canAuthenticate()) {
-            log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
-            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-        }
-
-        CanonicalizedSecretKey.SecretKeyType secretKeyType;
-        try {
-            secretKeyType = mKeyRepository.getSecretKeyType(authSubKeyId);
-        } catch (KeyRepository.NotFoundException e) {
-            log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
-            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-        }
-
-        switch (secretKeyType) {
-            case DIVERT_TO_CARD:
-            case PASSPHRASE_EMPTY: {
-                boolean isUnlocked;
-                try {
-                    isUnlocked = authKey.unlock(new Passphrase());
-                } catch (PgpGeneralException e) {
-                    log.add(LogType.MSG_AUTH_ERROR_UNLOCK, indent);
-                    return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-                }
-
-                if (!isUnlocked) {
-                    throw new AssertionError(
-                            "PASSPHRASE_EMPTY/DIVERT_TO_CARD keyphrase not unlocked with empty passphrase."
-                                    + " This is a programming error!");
-                }
-                break;
-            }
-
-            case PASSPHRASE: {
-                Passphrase localPassphrase = cryptoInput.getPassphrase();
-                if (localPassphrase == null) {
-                    try {
-                        localPassphrase = getCachedPassphrase(authMasterKeyId, authKey.getKeyId());
-                    } catch (PassphraseCacheInterface.NoSecretKeyException ignored) {
-                    }
-                }
-                if (localPassphrase == null) {
-                    log.add(LogType.MSG_AUTH_PENDING_PASSPHRASE, indent + 1);
-                    return new AuthenticationResult(log,
-                            RequiredInputParcel.createRequiredAuthenticationPassphrase(
-                                    authMasterKeyId, authKey.getKeyId()),
-                            cryptoInput);
-                }
-
-                boolean isUnlocked;
-                try {
-                    isUnlocked = authKey.unlock(localPassphrase);
-                } catch (PgpGeneralException e) {
-                    log.add(LogType.MSG_AUTH_ERROR_UNLOCK, indent);
-                    return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-                }
-                if (!isUnlocked) {
-                    log.add(LogType.MSG_AUTH_ERROR_BAD_PASSPHRASE, indent);
-                    return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-                }
-                break;
-            }
-
-            case GNU_DUMMY: {
-                log.add(LogType.MSG_AUTH_ERROR_UNLOCK, indent);
-                return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
-            }
-            default: {
-                throw new AssertionError("Unhandled SecretKeyType! (should not happen)");
-            }
-
-        }
+        CanonicalizedSecretKey authKey = unlockResult.getSecretKey();
 
         AuthenticationSignatureGenerator signatureGenerator;
         try {

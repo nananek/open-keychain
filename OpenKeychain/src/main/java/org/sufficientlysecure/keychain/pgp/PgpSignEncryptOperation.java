@@ -54,9 +54,9 @@ import org.bouncycastle.openpgp.operator.jcajce.NfcSyncPGPContentSignerBuilder;
 import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
-import org.sufficientlysecure.keychain.daos.KeyRepository.NotFoundException;
 import org.sufficientlysecure.keychain.daos.KeyWritableRepository;
 import org.sufficientlysecure.keychain.operations.BaseOperation;
+import org.sufficientlysecure.keychain.operations.SecretKeyUnlockHelper;
 import org.sufficientlysecure.keychain.operations.results.OperationResult.LogType;
 import org.sufficientlysecure.keychain.operations.results.OperationResult.OperationLog;
 import org.sufficientlysecure.keychain.operations.results.PgpSignEncryptResult;
@@ -65,14 +65,11 @@ import org.sufficientlysecure.keychain.pgp.PgpSecurityConstants.OpenKeychainComp
 import org.sufficientlysecure.keychain.pgp.PgpSecurityConstants.OpenKeychainHashAlgorithmTags;
 import org.sufficientlysecure.keychain.pgp.PgpSecurityConstants.OpenKeychainSymmetricKeyAlgorithmTags;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
-import org.sufficientlysecure.keychain.remote.AllowedKeysPolicy;
-import org.sufficientlysecure.keychain.securitytoken.SecurityTokenSubkeyMatcher;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.ui.util.KeyFormattingUtils;
 import org.sufficientlysecure.keychain.util.FileHelper;
 import org.sufficientlysecure.keychain.util.InputData;
-import org.sufficientlysecure.keychain.util.Passphrase;
 import org.sufficientlysecure.keychain.util.ProgressScaler;
 import timber.log.Timber;
 
@@ -94,6 +91,25 @@ import static java.lang.String.format;
  * @see org.sufficientlysecure.keychain.operations.SignEncryptOperation
  */
 public class PgpSignEncryptOperation extends BaseOperation<PgpSignEncryptInputParcel> {
+
+    private static final SecretKeyUnlockHelper.ResultAdapter<PgpSignEncryptResult> SIGN_UNLOCK_RESULT_ADAPTER =
+            new SecretKeyUnlockHelper.ResultAdapter<PgpSignEncryptResult>() {
+                @Override
+                public PgpSignEncryptResult keyDisallowed(OperationLog log) {
+                    return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_KEY_DISALLOWED, log);
+                }
+
+                @Override
+                public PgpSignEncryptResult error(OperationLog log) {
+                    return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
+                }
+
+                @Override
+                public PgpSignEncryptResult pending(OperationLog log, RequiredInputParcel requiredInput,
+                        CryptoInputParcel cryptoInput) {
+                    return new PgpSignEncryptResult(log, requiredInput, cryptoInput);
+                }
+            };
 
     private static byte[] NEW_LINE;
 
@@ -223,104 +239,16 @@ public class PgpSignEncryptOperation extends BaseOperation<PgpSignEncryptInputPa
 
             updateProgress(R.string.progress_extracting_signature_key, 0, 100);
 
-            try {
-                long signingMasterKeyId = data.getSignatureMasterKeyId();
-                Long signingSubKeyId = data.getSignatureSubKeyId();
-                if (signingSubKeyId == null) {
-                    try {
-                        signingSubKeyId = mKeyRepository.getSecretSignId(signingMasterKeyId);
-                    } catch (NotFoundException e) {
-                        log.add(LogType.MSG_PSE_ERROR_KEY_SIGN, indent);
-                        return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
-                    }
-                }
-
-                Long securityTokenSubkeyId = cryptoInput.getSecurityTokenSubkeyId();
-                if (securityTokenSubkeyId != null) {
-                    try {
-                        signingSubKeyId = SecurityTokenSubkeyMatcher.resolveTokenSubkey(
-                                mKeyRepository, signingMasterKeyId, signingSubKeyId,
-                                securityTokenSubkeyId, SecurityTokenSubkeyMatcher.Usage.SIGN);
-                    } catch (IOException e) {
-                        log.add(LogType.MSG_PSE_ERROR_KEY_SIGN, indent);
-                        return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
-                    }
-                }
-
-                CanonicalizedSecretKeyRing signingKeyRing =
-                        mKeyRepository.getCanonicalizedSecretKeyRing(signingMasterKeyId);
-                signingKey = signingKeyRing.getSecretKey(signingSubKeyId);
-
-                AllowedKeysPolicy.Decision accessDecision =
-                        new AllowedKeysPolicy(data.getAllowedSigningKeyIds()).check(signingMasterKeyId);
-                if (!accessDecision.isAllowed()) {
-                    // this key is in our db, but NOT allowed!
-                    log.add(LogType.MSG_PSE_ERROR_KEY_NOT_ALLOWED, indent + 1);
-                    return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_KEY_DISALLOWED, log);
-                }
-
-                // Make sure key is not expired or revoked
-                if (signingKeyRing.isExpired() || signingKeyRing.isRevoked()
-                        || signingKey.isExpired() || signingKey.isRevoked()) {
-                    log.add(LogType.MSG_PSE_ERROR_REVOKED_OR_EXPIRED, indent);
-                    return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
-                }
-
-                // Make sure we are allowed to sign here!
-                if (!signingKey.canSign()) {
-                    log.add(LogType.MSG_PSE_ERROR_KEY_SIGN, indent);
-                    return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
-                }
-
-                switch (mKeyRepository.getSecretKeyType(signingSubKeyId)) {
-                    case DIVERT_TO_CARD:
-                    case PASSPHRASE_EMPTY: {
-                        if (!signingKey.unlock(new Passphrase())) {
-                            throw new AssertionError(
-                                    "PASSPHRASE_EMPTY/DIVERT_TO_CARD keyphrase not unlocked with empty passphrase."
-                                            + " This is a programming error!");
-                        }
-                        break;
-                    }
-
-                    case PASSPHRASE: {
-                        Passphrase localPassphrase = cryptoInput.getPassphrase();
-                        if (localPassphrase == null) {
-                            try {
-                                localPassphrase = getCachedPassphrase(signingMasterKeyId, signingKey.getKeyId());
-                            } catch (PassphraseCacheInterface.NoSecretKeyException ignored) {
-                            }
-                        }
-                        if (localPassphrase == null) {
-                            log.add(LogType.MSG_PSE_PENDING_PASSPHRASE, indent + 1);
-                            return new PgpSignEncryptResult(log, RequiredInputParcel.createRequiredSignPassphrase(
-                                    signingMasterKeyId, signingKey.getKeyId(),
-                                    cryptoInput.getSignatureTime()), cryptoInput);
-                        }
-                        if (!signingKey.unlock(localPassphrase)) {
-                            log.add(LogType.MSG_PSE_ERROR_BAD_PASSPHRASE, indent);
-                            return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
-                        }
-                        break;
-                    }
-
-                    case GNU_DUMMY: {
-                        log.add(LogType.MSG_PSE_ERROR_UNLOCK, indent);
-                        return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
-                    }
-                    default: {
-                        throw new AssertionError("Unhandled SecretKeyType! (should not happen)");
-                    }
-
-                }
-
-            } catch (KeyWritableRepository.NotFoundException e) {
-                log.add(LogType.MSG_PSE_ERROR_SIGN_KEY, indent);
-                return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
-            } catch (PgpGeneralException e) {
-                log.add(LogType.MSG_PSE_ERROR_UNLOCK, indent);
-                return new PgpSignEncryptResult(PgpSignEncryptResult.RESULT_ERROR, log);
+            SecretKeyUnlockHelper.Result<PgpSignEncryptResult> unlockResult =
+                    SecretKeyUnlockHelper.unlockForSigning(
+                            mKeyRepository, this, cryptoInput, log, indent,
+                            data.getSignatureMasterKeyId(), data.getSignatureSubKeyId(),
+                            cryptoInput.getSecurityTokenSubkeyId(), data.getAllowedSigningKeyIds(),
+                            SIGN_UNLOCK_RESULT_ADAPTER);
+            if (!unlockResult.isSuccess()) {
+                return unlockResult.getResult();
             }
+            signingKey = unlockResult.getSecretKey();
         }
         updateProgress(R.string.progress_preparing_streams, 2, 100);
 
