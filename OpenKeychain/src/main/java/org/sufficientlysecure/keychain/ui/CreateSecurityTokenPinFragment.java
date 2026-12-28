@@ -24,13 +24,13 @@ import androidx.fragment.app.Fragment;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.TextView;
 
 import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.CreateKeyActivity.FragAction;
+import org.sufficientlysecure.keychain.ui.util.KeyboardHelper;
 import org.sufficientlysecure.keychain.util.Passphrase;
 import org.sufficientlysecure.keychain.util.PassphraseValidator;
 
@@ -176,7 +176,7 @@ public class CreateSecurityTokenPinFragment extends Fragment {
     }
 
     private void back() {
-        hideKeyboard();
+        KeyboardHelper.hideKeyboard(this);
         mCreateKeyActivity.loadFragment(null, FragAction.TO_LEFT);
     }
 
@@ -211,24 +211,9 @@ public class CreateSecurityTokenPinFragment extends Fragment {
             } else {
                 frag = CreateKeyFinalFragment.newInstance();
             }
-            hideKeyboard();
+            KeyboardHelper.hideKeyboard(this);
             mCreateKeyActivity.loadFragment(frag, FragAction.TO_RIGHT);
         }
-    }
-
-    private void hideKeyboard() {
-        if (getActivity() == null) {
-            return;
-        }
-        InputMethodManager inputManager = (InputMethodManager) getActivity()
-                .getSystemService(Context.INPUT_METHOD_SERVICE);
-
-        // check if no view has focus
-        View v = getActivity().getCurrentFocus();
-        if (v == null)
-            return;
-
-        inputManager.hideSoftInputFromWindow(v.getWindowToken(), 0);
     }
 
 }

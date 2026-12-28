@@ -20,35 +20,25 @@ package org.sufficientlysecure.keychain.ui.dialog;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
 import androidx.annotation.NonNull;
 import com.google.android.material.textfield.TextInputLayout;
-import androidx.fragment.app.DialogFragment;
 import androidx.appcompat.app.AlertDialog;
-import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.TextView;
-import android.widget.TextView.OnEditorActionListener;
 
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.EncryptFilesFragment;
 import org.sufficientlysecure.keychain.util.FileHelper;
-import timber.log.Timber;
 
 
-public class AddEditSmartPGPAuthorityDialogFragment extends DialogFragment implements OnEditorActionListener {
+public class AddEditSmartPGPAuthorityDialogFragment extends BaseInputDialogFragment {
     private static final String IN_MESSENGER = "in_messenger";
     private static final String IN_ACTION = "in_dialog_action";
     private static final String IN_POSITION = "in_position";
@@ -60,7 +50,6 @@ public class AddEditSmartPGPAuthorityDialogFragment extends DialogFragment imple
     public static final String OUT_POSITION = "out_position";
     public static final String OUT_URI = "out_uri";
 
-    private Messenger mMessenger;
     private Action mAction;
     private int mPosition;
     private Uri mURI;
@@ -95,12 +84,21 @@ public class AddEditSmartPGPAuthorityDialogFragment extends DialogFragment imple
         return frag;
     }
 
+    @Override
+    protected String getMessengerArgumentKey() {
+        return IN_MESSENGER;
+    }
+
+    @Override
+    protected boolean hideKeyboardOnDismiss() {
+        return true;
+    }
+
     @NonNull
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
         final Activity activity = getActivity();
 
-        mMessenger = getArguments().getParcelable(IN_MESSENGER);
         mAction = (Action) getArguments().getSerializable(IN_ACTION);
         mPosition = getArguments().getInt(IN_POSITION);
         if (getArguments().getString(IN_URI) == null)
@@ -171,29 +169,8 @@ public class AddEditSmartPGPAuthorityDialogFragment extends DialogFragment imple
                 break;
         }
 
-        // Hack to open keyboard.
-        // This is the only method that I found to work across all Android versions
-        // http://turbomanage.wordpress.com/2012/05/02/show-soft-keyboard-automatically-when-edittext-receives-focus/
-        // Notes: * onCreateView can't be used because we want to add buttons to the dialog
-        //        * opening in onActivityCreated does not work on Android 4.4
-        mAuthorityAliasText.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                mAuthorityAliasText.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        InputMethodManager imm = (InputMethodManager) getActivity()
-                                .getSystemService(Context.INPUT_METHOD_SERVICE);
-                        imm.showSoftInput(mAuthorityAliasText, InputMethodManager.SHOW_IMPLICIT);
-                    }
-                });
-            }
-        });
-        mAuthorityAliasText.requestFocus();
-
-        mAuthorityAliasText.setImeActionLabel(getString(android.R.string.ok),
-                                                EditorInfo.IME_ACTION_DONE);
-        mAuthorityAliasText.setOnEditorActionListener(this);
+        openKeyboard(mAuthorityAliasText);
+        setupImeActionDone(mAuthorityAliasText);
 
         return alert.show();
     }
@@ -240,7 +217,7 @@ public class AddEditSmartPGPAuthorityDialogFragment extends DialogFragment imple
             data.putString(OUT_URI, mURI.toString());
         }
 
-        sendMessageToHandler(data);
+        sendMessageToHandler(0, data);
     }
 
     public void deleteAuthority() {
@@ -250,63 +227,6 @@ public class AddEditSmartPGPAuthorityDialogFragment extends DialogFragment imple
         data.putString(OUT_ALIAS, mAuthorityAliasText.getText().toString());
         data.putInt(OUT_POSITION, mPosition);
 
-        sendMessageToHandler(data);
-    }
-
-    @Override
-    public void onDismiss(DialogInterface dialog) {
-        // hide keyboard on dismiss
-        hideKeyboard();
-
-        super.onDismiss(dialog);
-    }
-
-    private void hideKeyboard() {
-        if (getActivity() == null) {
-            return;
-        }
-        InputMethodManager inputManager = (InputMethodManager) getActivity()
-                .getSystemService(Context.INPUT_METHOD_SERVICE);
-
-        //check if no view has focus:
-        View v = getActivity().getCurrentFocus();
-        if (v == null)
-            return;
-
-        inputManager.hideSoftInputFromWindow(v.getWindowToken(), 0);
-    }
-
-    /**
-     * Associate the "done" button on the soft keyboard with the okay button in the view
-     */
-    @Override
-    public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-        if (EditorInfo.IME_ACTION_DONE == actionId) {
-            AlertDialog dialog = ((AlertDialog) getDialog());
-            Button bt = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-
-            bt.performClick();
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Send message back to handler which is initialized in a activity
-     *
-     */
-    private void sendMessageToHandler(Bundle data) {
-        Message msg = Message.obtain();
-        if (data != null) {
-            msg.setData(data);
-        }
-
-        try {
-            mMessenger.send(msg);
-        } catch (RemoteException e) {
-            Timber.w(e, "Exception sending message, Is handler present?");
-        } catch (NullPointerException e) {
-            Timber.w(e, "Messenger is null!");
-        }
+        sendMessageToHandler(0, data);
     }
 }

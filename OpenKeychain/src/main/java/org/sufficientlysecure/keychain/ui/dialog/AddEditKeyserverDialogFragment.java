@@ -26,27 +26,18 @@ import java.net.URISyntaxException;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.ProgressDialog;
-import android.content.Context;
 import android.content.DialogInterface;
 import android.os.AsyncTask;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
-import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.TextView;
-import android.widget.TextView.OnEditorActionListener;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
-import androidx.fragment.app.DialogFragment;
 import com.google.android.material.textfield.TextInputLayout;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -59,7 +50,7 @@ import org.sufficientlysecure.keychain.util.Preferences;
 import timber.log.Timber;
 
 
-public class AddEditKeyserverDialogFragment extends DialogFragment implements OnEditorActionListener {
+public class AddEditKeyserverDialogFragment extends BaseInputDialogFragment {
     private static final String ARG_MESSENGER = "arg_messenger";
     private static final String ARG_ACTION = "arg_dialog_action";
     private static final String ARG_POSITION = "arg_position";
@@ -73,7 +64,6 @@ public class AddEditKeyserverDialogFragment extends DialogFragment implements On
     public static final String MESSAGE_DIALOG_ACTION = "message_dialog_action";
     public static final String MESSAGE_EDIT_POSITION = "keyserver_edited_position";
 
-    private Messenger mMessenger;
     private DialogAction mDialogAction;
     private int mPosition;
 
@@ -111,12 +101,21 @@ public class AddEditKeyserverDialogFragment extends DialogFragment implements On
         return frag;
     }
 
+    @Override
+    protected String getMessengerArgumentKey() {
+        return ARG_MESSENGER;
+    }
+
+    @Override
+    protected boolean hideKeyboardOnDismiss() {
+        return true;
+    }
+
     @NonNull
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
         final Activity activity = getActivity();
 
-        mMessenger = getArguments().getParcelable(ARG_MESSENGER);
         mDialogAction = (DialogAction) getArguments().getSerializable(ARG_ACTION);
         mPosition = getArguments().getInt(ARG_POSITION);
 
@@ -182,29 +181,8 @@ public class AddEditKeyserverDialogFragment extends DialogFragment implements On
             }
         }
 
-        // Hack to open keyboard.
-        // This is the only method that I found to work across all Android versions
-        // http://turbomanage.wordpress.com/2012/05/02/show-soft-keyboard-automatically-when-edittext-receives-focus/
-        // Notes: * onCreateView can't be used because we want to add buttons to the dialog
-        //        * opening in onActivityCreated does not work on Android 4.4
-        mKeyserverEditText.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                mKeyserverEditText.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        InputMethodManager imm = (InputMethodManager) getActivity()
-                                .getSystemService(Context.INPUT_METHOD_SERVICE);
-                        imm.showSoftInput(mKeyserverEditText, InputMethodManager.SHOW_IMPLICIT);
-                    }
-                });
-            }
-        });
-        mKeyserverEditText.requestFocus();
-
-        mKeyserverEditText.setImeActionLabel(getString(android.R.string.ok),
-                EditorInfo.IME_ACTION_DONE);
-        mKeyserverEditText.setOnEditorActionListener(this);
+        openKeyboard(mKeyserverEditText);
+        setupImeActionDone(mKeyserverEditText);
 
         return alert.show();
     }
@@ -364,64 +342,5 @@ public class AddEditKeyserverDialogFragment extends DialogFragment implements On
         }
 
         return reason;
-    }
-
-    @Override
-    public void onDismiss(DialogInterface dialog) {
-        super.onDismiss(dialog);
-
-        // hide keyboard on dismiss
-        hideKeyboard();
-    }
-
-    private void hideKeyboard() {
-        if (getActivity() == null) {
-            return;
-        }
-        InputMethodManager inputManager = (InputMethodManager) getActivity()
-                .getSystemService(Context.INPUT_METHOD_SERVICE);
-
-        //check if no view has focus:
-        View v = getActivity().getCurrentFocus();
-        if (v == null)
-            return;
-
-        inputManager.hideSoftInputFromWindow(v.getWindowToken(), 0);
-    }
-
-    /**
-     * Associate the "done" button on the soft keyboard with the okay button in the view
-     */
-    @Override
-    public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-        if (EditorInfo.IME_ACTION_DONE == actionId) {
-            AlertDialog dialog = ((AlertDialog) getDialog());
-            Button bt = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-
-            bt.performClick();
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Send message back to handler which is initialized in a activity
-     *
-     * @param what Message integer you want to send
-     */
-    private void sendMessageToHandler(Integer what, Bundle data) {
-        Message msg = Message.obtain();
-        msg.what = what;
-        if (data != null) {
-            msg.setData(data);
-        }
-
-        try {
-            mMessenger.send(msg);
-        } catch (RemoteException e) {
-            Timber.w(e, "Exception sending message, Is handler present?");
-        } catch (NullPointerException e) {
-            Timber.w(e, "Messenger is null!");
-        }
     }
 }

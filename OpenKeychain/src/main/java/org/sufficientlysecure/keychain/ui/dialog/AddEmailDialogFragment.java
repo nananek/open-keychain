@@ -18,40 +18,25 @@
 package org.sufficientlysecure.keychain.ui.dialog;
 
 import android.app.Activity;
-import androidx.appcompat.app.AlertDialog;
 import android.app.Dialog;
-import android.content.Context;
 import android.content.DialogInterface;
 import android.content.DialogInterface.OnClickListener;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
-
-import androidx.appcompat.widget.AppCompatEditText;
-import androidx.fragment.app.DialogFragment;
-import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
-import android.widget.TextView;
-import android.widget.TextView.OnEditorActionListener;
+
+import androidx.appcompat.widget.AppCompatEditText;
 
 import org.sufficientlysecure.keychain.R;
-import timber.log.Timber;
 
 
-public class AddEmailDialogFragment extends DialogFragment implements OnEditorActionListener {
-    private static final String ARG_MESSENGER = "messenger";
-
+public class AddEmailDialogFragment extends BaseInputDialogFragment {
     public static final int MESSAGE_OKAY = 1;
     public static final int MESSAGE_CANCEL = 2;
 
     public static final String MESSAGE_DATA_EMAIL = "email";
 
-    private Messenger mMessenger;
     private AppCompatEditText mEmail;
 
     public static AddEmailDialogFragment newInstance(Messenger messenger) {
@@ -64,13 +49,22 @@ public class AddEmailDialogFragment extends DialogFragment implements OnEditorAc
         return frag;
     }
 
+    @Override
+    protected int getCancelMessage() {
+        return MESSAGE_CANCEL;
+    }
+
+    @Override
+    protected boolean hideKeyboardOnDismiss() {
+        return true;
+    }
+
     /**
      * Creates dialog
      */
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
         final Activity activity = getActivity();
-        mMessenger = getArguments().getParcelable(ARG_MESSENGER);
 
         CustomAlertDialogBuilder alert = new CustomAlertDialogBuilder(activity);
 
@@ -102,117 +96,10 @@ public class AddEmailDialogFragment extends DialogFragment implements OnEditorAc
             }
         });
 
-        // Hack to open keyboard.
-        // This is the only method that I found to work across all Android versions
-        // http://turbomanage.wordpress.com/2012/05/02/show-soft-keyboard-automatically-when-edittext-receives-focus/
-        // Notes: * onCreateView can't be used because we want to add buttons to the dialog
-        //        * opening in onActivityCreated does not work on Android 4.4
-        mEmail.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                mEmail.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if(getActivity() != null) {
-                            InputMethodManager imm = (InputMethodManager) getActivity()
-                                    .getSystemService(Context.INPUT_METHOD_SERVICE);
-                            imm.showSoftInput(mEmail, InputMethodManager.SHOW_IMPLICIT);
-                        }
-                    }
-                });
-            }
-        });
-        mEmail.requestFocus();
-
-        mEmail.setImeActionLabel(getString(android.R.string.ok), EditorInfo.IME_ACTION_DONE);
-        mEmail.setOnEditorActionListener(this);
+        openKeyboard(mEmail);
+        setupImeActionDone(mEmail);
 
         return alert.show();
-    }
-
-    @Override
-    public void onCancel(DialogInterface dialog) {
-        super.onCancel(dialog);
-
-        dismiss();
-        sendMessageToHandler(MESSAGE_CANCEL);
-    }
-
-    @Override
-    public void onDismiss(DialogInterface dialog) {
-        super.onDismiss(dialog);
-
-        // hide keyboard on dismiss
-        hideKeyboard();
-    }
-
-    private void hideKeyboard() {
-        if (getActivity() == null) {
-            return;
-        }
-        InputMethodManager inputManager = (InputMethodManager) getActivity()
-                .getSystemService(Context.INPUT_METHOD_SERVICE);
-
-        // check if no view has focus:
-        View v = getActivity().getCurrentFocus();
-        if (v == null)
-            return;
-
-        inputManager.hideSoftInputFromWindow(v.getWindowToken(), 0);
-    }
-
-    /**
-     * Associate the "done" button on the soft keyboard with the okay button in the view
-     */
-    @Override
-    public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-        if (EditorInfo.IME_ACTION_DONE == actionId) {
-            AlertDialog dialog = ((AlertDialog) getDialog());
-            Button bt = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-
-            bt.performClick();
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Send message back to handler which is initialized in a activity
-     *
-     * @param what Message integer you want to send
-     */
-    private void sendMessageToHandler(Integer what) {
-        Message msg = Message.obtain();
-        msg.what = what;
-
-        try {
-            mMessenger.send(msg);
-        } catch (RemoteException e) {
-            Timber.w(e, "Exception sending message, Is handler present?");
-        } catch (NullPointerException e) {
-            Timber.w(e, "Messenger is null!");
-        }
-    }
-
-    /**
-     * Send message back to handler which is initialized in a activity
-     *
-     * @param what Message integer you want to send
-     */
-    private void sendMessageToHandler(Integer what, Bundle data) {
-        Message msg = Message.obtain();
-        msg.what = what;
-        if (data != null) {
-            msg.setData(data);
-        }
-
-        try {
-            mMessenger.send(msg);
-        } catch (RemoteException e) {
-            Timber.w(e, "Exception sending message, Is handler present?");
-        } catch (NullPointerException e) {
-            Timber.w(e, "Messenger is null!");
-        }
     }
 
 }

@@ -21,11 +21,8 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
-import android.os.Message;
 import android.os.Messenger;
-import android.os.RemoteException;
 import androidx.annotation.NonNull;
-import androidx.fragment.app.DialogFragment;
 import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -38,21 +35,17 @@ import android.widget.TextView;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 import org.sufficientlysecure.keychain.ui.util.Notify.Style;
-import timber.log.Timber;
 
 import java.util.Calendar;
 import java.util.TimeZone;
 
-public class EditSubkeyExpiryDialogFragment extends DialogFragment {
-    private static final String ARG_MESSENGER = "messenger";
+public class EditSubkeyExpiryDialogFragment extends BaseMessengerDialogFragment {
     private static final String ARG_CREATION = "creation";
     private static final String ARG_EXPIRY = "expiry";
 
     public static final int MESSAGE_NEW_EXPIRY = 1;
     public static final int MESSAGE_CANCEL = 2;
     public static final String MESSAGE_DATA_EXPIRY = "expiry";
-
-    private Messenger mMessenger;
 
     /**
      * Creates new instance of this dialog fragment
@@ -78,7 +71,6 @@ public class EditSubkeyExpiryDialogFragment extends DialogFragment {
     public Dialog onCreateDialog(Bundle savedInstanceState) {
         Activity activity = getActivity();
 
-        mMessenger = getArguments().getParcelable(ARG_MESSENGER);
         long creation = getArguments().getLong(ARG_CREATION);
         long expiry = getArguments().getLong(ARG_EXPIRY);
 
@@ -203,31 +195,7 @@ public class EditSubkeyExpiryDialogFragment extends DialogFragment {
     }
 
     @Override
-    public void onCancel(DialogInterface dialog) {
-        super.onCancel(dialog);
-
-        dismiss();
-        sendMessageToHandler(MESSAGE_CANCEL, null);
-    }
-
-    /**
-     * Send message back to handler which is initialized in a activity
-     *
-     * @param what Message integer you want to send
-     */
-    private void sendMessageToHandler(Integer what, Bundle data) {
-        Message msg = Message.obtain();
-        msg.what = what;
-        if (data != null) {
-            msg.setData(data);
-        }
-
-        try {
-            mMessenger.send(msg);
-        } catch (RemoteException e) {
-            Timber.w(e, "Exception sending message, Is handler present?");
-        } catch (NullPointerException e) {
-            Timber.w(e, "Messenger is null!");
-        }
+    protected int getCancelMessage() {
+        return MESSAGE_CANCEL;
     }
 }
