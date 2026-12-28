@@ -1,12 +1,8 @@
 package org.sufficientlysecure.materialchips.util;
 
 
-import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.util.TypedValue;
-
-import org.sufficientlysecure.materialchips.R;
 
 public class ColorUtil {
 
@@ -30,9 +26,4 @@ public class ColorUtil {
         return darkness >= 0.5;
     }
 
-    public static int getThemeAccentColor (final Context context) {
-        final TypedValue value = new TypedValue ();
-        context.getTheme ().resolveAttribute (R.attr.colorAccent, value, true);
-        return value.data;
-    }
 }

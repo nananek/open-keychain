@@ -58,65 +58,6 @@ public class AuthenticationOperationTest {
 
     private static PrintStream oldShadowStream;
 
-    /*
-    private static void generateKeys() throws IOException {
-        PgpKeyOperation op = new PgpKeyOperation(null);
-        SaveKeyringParcel.Builder builder = SaveKeyringParcel.buildNewKeyringParcel();
-
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.ECDSA, 0, SaveKeyringParcel.Curve.NIST_P256, KeyFlags.CERTIFY_OTHER, 0L));
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.ECDSA, 0, SaveKeyringParcel.Curve.NIST_P256, KeyFlags.AUTHENTICATION, 0L));
-        builder.addUserId("blah");
-        builder.setNewUnlock(ChangeUnlockParcel.createUnLockParcelForNewKey(new Passphrase("x")));
-
-        PgpEditKeyResult result = op.createSecretKeyRing(builder.build());
-        new FileOutputStream("/tmp/authenticate_ecdsa.sec").write(result.getRing().getEncoded());
-
-
-        op = new PgpKeyOperation(null);
-        builder = SaveKeyringParcel.buildNewKeyringParcel();
-
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.EDDSA, 0, null, KeyFlags.CERTIFY_OTHER, 0L));
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.EDDSA, 0, null, KeyFlags.AUTHENTICATION, 0L));
-        builder.addUserId("blah");
-        builder.setNewUnlock(ChangeUnlockParcel.createUnLockParcelForNewKey(new Passphrase("x")));
-
-        result = op.createSecretKeyRing(builder.build());
-        new FileOutputStream("/tmp/authenticate_eddsa.sec").write(result.getRing().getEncoded());
-
-
-        op = new PgpKeyOperation(null);
-        builder = SaveKeyringParcel.buildNewKeyringParcel();
-
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.RSA, 2048, null, KeyFlags.CERTIFY_OTHER, 0L));
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.RSA, 2048, null, KeyFlags.AUTHENTICATION, 0L));
-        builder.addUserId("blah");
-        builder.setNewUnlock(ChangeUnlockParcel.createUnLockParcelForNewKey(new Passphrase("x")));
-
-        result = op.createSecretKeyRing(builder.build());
-        new FileOutputStream("/tmp/authenticate_rsa.sec").write(result.getRing().getEncoded());
-
-
-        op = new PgpKeyOperation(null);
-        builder = SaveKeyringParcel.buildNewKeyringParcel();
-
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.DSA, 2048, null, KeyFlags.CERTIFY_OTHER, 0L));
-        builder.addSubkeyAdd(SaveKeyringParcel.SubkeyAdd.createSubkeyAdd(
-                SaveKeyringParcel.Algorithm.DSA, 2048, null, KeyFlags.AUTHENTICATION, 0L));
-        builder.addUserId("blah");
-        builder.setNewUnlock(ChangeUnlockParcel.createUnLockParcelForNewKey(new Passphrase("x")));
-
-        result = op.createSecretKeyRing(builder.build());
-        new FileOutputStream("/tmp/authenticate_dsa.sec").write(result.getRing().getEncoded());
-    }
-    */
-
     @BeforeClass
     public static void setUpOnce() throws Exception {
         Security.insertProviderAt(new BouncyCastleProvider(), 1);
@@ -271,21 +212,6 @@ public class AuthenticationOperationTest {
 
             signature = result.getSignature();
         }
-        // TODO
-//        { // verify signature
-//            CanonicalizedPublicKey canonicalizedPublicKey = keyRepository.getCanonicalizedPublicKeyRing(masterKeyId)
-//                    .getPublicKey(authSubKeyId);
-//            PublicKey publicKey = canonicalizedPublicKey.getJcaPublicKey();
-//
-//            EdDSAParameterSpec spec = EdDSANamedCurveTable.getByName("Ed25519");
-//            Signature signatureVerifier = new EdDSAEngine(MessageDigest.getInstance(spec.getHashAlgorithm()));
-//            signatureVerifier.setParameter(EdDSAEngine.ONE_SHOT_MODE);
-//            signatureVerifier.initVerify(publicKey);
-//            signatureVerifier.update(challenge);
-//            boolean isSignatureValid = signatureVerifier.verify(signature);
-//
-//            Assert.assertTrue("signature must be valid", isSignatureValid);
-//        }
     }
 
     @Test

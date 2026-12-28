@@ -307,10 +307,6 @@ public abstract class AbstractLayouter implements ILayouter, IBorder {
         return viewBottom;
     }
 
-    final Rect getOffsetRect() {
-        return new Rect(viewLeft, viewTop, viewRight, viewBottom);
-    }
-
     public final int getViewLeft() {
         return viewLeft;
     }

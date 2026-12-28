@@ -32,7 +32,6 @@ import eu.davidea.flexibleadapter.FlexibleAdapter;
  * @see IExpandable
  * @see IFilterable
  * @see IHeader
- * @see IHolder
  * @see ISectionable
  * @since 19/01/2016 Created
  * <br>28/03/2017 Individual item's span size AND {@code shouldNotifyChange}

@@ -318,33 +318,6 @@ public class KeychainExternalProviderTest {
         assertFalse(cursor.moveToNext());
     }
 
-/*
-    @Test
-    public void testAutocryptStatus_stateSelected() throws Exception {
-        insertSecretKeyringFrom("/test-keys/testring.sec");
-        insertPublicKeyringFrom("/test-keys/testring.pub");
-
-        autocryptPeerDao.updateToSelectedState("tid", KEY_ID_PUBLIC);
-        certifyKey(KEY_ID_SECRET, KEY_ID_PUBLIC, USER_ID_1);
-
-        Cursor cursor = contentResolver.query(
-                AutocryptStatus.CONTENT_URI, new String[] {
-                        AutocryptStatus.ADDRESS, AutocryptStatus.UID_KEY_STATUS, AutocryptStatus.UID_ADDRESS,
-                        AutocryptStatus.AUTOCRYPT_PEER_STATE, AutocryptStatus.AUTOCRYPT_KEY_STATUS },
-                null, new String [] { AUTOCRYPT_PEER }, null
-        );
-
-        assertNotNull(cursor);
-        assertTrue(cursor.moveToFirst());
-        assertEquals("tid", cursor.getString(0));
-        assertEquals(KeychainExternalContract.KEY_STATUS_UNAVAILABLE, cursor.getInt(1));
-        assertEquals(null, cursor.getString(2));
-        assertEquals(AutocryptStatus.AUTOCRYPT_PEER_SELECTED, cursor.getInt(3));
-        assertEquals(KeychainExternalContract.KEY_STATUS_VERIFIED, cursor.getInt(4));
-        assertFalse(cursor.moveToNext());
-    }
-*/
-
     @Test
     public void testAutocryptStatus_withConfirmedKey() throws Exception {
         insertSecretKeyringFrom("/test-keys/testring.sec");

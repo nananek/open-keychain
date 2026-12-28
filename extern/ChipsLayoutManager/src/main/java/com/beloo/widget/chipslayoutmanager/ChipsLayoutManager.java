@@ -286,12 +286,6 @@ public class ChipsLayoutManager extends RecyclerView.LayoutManager implements IC
         return anchorView;
     }
 
-    @VisibleForTesting
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    void setSpy(ISpy spy) {
-        this.spy = spy;
-    }
-
     ///////////////////////////////////////////////////////////////////////////
     // builder
     ///////////////////////////////////////////////////////////////////////////
@@ -604,12 +598,6 @@ public class ChipsLayoutManager extends RecyclerView.LayoutManager implements IC
         }
 
         return RecyclerView.NO_POSITION;
-    }
-
-    /** @return child for requested position. Null if that child haven't added to layout manager*/
-    @Nullable
-    View getChildWithPosition(int position) {
-        return childViewPositions.get(position);
     }
 
     ///////////////////////////////////////////////////////////////////////////

@@ -517,11 +517,6 @@ public class PgpEncryptDecryptTest {
             Assert.assertEquals("signatureResult should be RESULT_VALID_CONFIRMED",
                     OpenPgpSignatureResult.RESULT_VALID_KEY_CONFIRMED, result.getSignatureResult().getResult());
 
-            // TODO should detached verify return any metadata?
-            // OpenPgpMetadata metadata = result.getDecryptionMetadata();
-            // Assert.assertEquals("filesize must be correct",
-                    // out.toByteArray().length, metadata.getOriginalSize());
-
         }
 
     }
@@ -887,9 +882,6 @@ public class PgpEncryptDecryptTest {
             DecryptVerifyResult result = op.execute(input, CryptoInputParcel.createCryptoInputParcel(), data, out);
 
             Assert.assertFalse("decryption must fail if no key allowed", result.success());
-            // Assert.assertEquals("decryption must fail with key disllowed status",
-            //  DecryptVerifyResult.RESULT_KEY_DISALLOWED, result.getResult());
-
         }
 
         { // decryption with passphrase cached should succeed for the other key if first is gone
@@ -1171,30 +1163,4 @@ public class PgpEncryptDecryptTest {
     private static InputStream getResourceAsStream(String name) {
         return PgpEncryptDecryptTest.class.getResourceAsStream(name);
     }
-
-    /* skeleton for generating test data
-    @Test
-    public void generateData() throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayInputStream in = new ByteArrayInputStream("dies ist ein plaintext ☭".getBytes());
-
-        PgpSignEncryptOperation op = new PgpSignEncryptOperation(RuntimeEnvironment.getApplication(),
-                KeyWritableRepository.createDatabaseReadWriteInteractor(RuntimeEnvironment.getApplication()), null);
-
-        InputData data = new InputData(in, in.available());
-
-        PgpSignEncryptData.Builder pgpData = PgpSignEncryptData.builder();
-        pgpData.setEncryptionMasterKeyIds(new long[]{ mStaticRingInsecure.getMasterKeyId()});
-
-        PgpSignEncryptInputParcel input = new PgpSignEncryptInputParcel(pgpData);
-
-        PgpSignEncryptResult result = op.execute(input, new CryptoInputParcel(new Date()),
-                data, out);
-        Assert.assertTrue("encryption must succeed", result.success());
-
-        ArmoredOutputStream armoredOutputStream = new ArmoredOutputStream(new FileOutputStream("/tmp/rsa_1024.pgp.asc"));
-        armoredOutputStream.write(out.toByteArray());
-        armoredOutputStream.close();
-    }
-    */
 }
