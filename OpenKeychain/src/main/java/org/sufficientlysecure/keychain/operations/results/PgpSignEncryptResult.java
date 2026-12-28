@@ -54,7 +54,7 @@ public class PgpSignEncryptResult extends InputPendingResult {
 
     public PgpSignEncryptResult(Parcel source) {
         super(source);
-        mDetachedSignature = source.readInt() != 0 ? source.createByteArray() : null;
+        mDetachedSignature = readNullableByteArray(source);
     }
 
     public void setOutputBytes(byte[] outputBytes) {
@@ -71,12 +71,7 @@ public class PgpSignEncryptResult extends InputPendingResult {
 
     public void writeToParcel(Parcel dest, int flags) {
         super.writeToParcel(dest, flags);
-        if (mDetachedSignature != null) {
-            dest.writeInt(1);
-            dest.writeByteArray(mDetachedSignature);
-        } else {
-            dest.writeInt(0);
-        }
+        writeNullableByteArray(dest, mDetachedSignature);
     }
 
     public static final Creator<PgpSignEncryptResult> CREATOR = new Creator<PgpSignEncryptResult>() {

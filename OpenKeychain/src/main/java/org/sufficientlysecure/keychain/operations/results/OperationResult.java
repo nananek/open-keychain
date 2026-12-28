@@ -295,17 +295,46 @@ public abstract class OperationResult implements Parcelable {
             return Notify.create(activity, logText, Notify.LENGTH_LONG, style);
         }
 
-        return Notify.create(activity, logText, Notify.LENGTH_LONG, style,
-                new ActionListener() {
-                    @Override
-                    public void onAction() {
-                        Intent intent = new Intent(
-                                activity, LogDisplayActivity.class);
-                        intent.putExtra(LogDisplayFragment.EXTRA_RESULT, OperationResult.this);
-                        activity.startActivity(intent);
-                    }
-                }, R.string.snackbar_details);
+        return createNotifyWithDetails(activity, logText, Notify.LENGTH_LONG, style, this);
 
+    }
+
+    protected static Showable createNotifyWithDetails(final Activity activity, String text,
+            int duration, Style style, final OperationResult result) {
+        return Notify.create(activity, text, duration, style, new ActionListener() {
+            @Override
+            public void onAction() {
+                Intent intent = new Intent(activity, LogDisplayActivity.class);
+                intent.putExtra(LogDisplayFragment.EXTRA_RESULT, result);
+                activity.startActivity(intent);
+            }
+        }, R.string.snackbar_details);
+    }
+
+    protected static void writeNullableLong(Parcel dest, Long value) {
+        if (value != null) {
+            dest.writeInt(1);
+            dest.writeLong(value);
+        } else {
+            dest.writeInt(0);
+        }
+    }
+
+    protected static Long readNullableLong(Parcel source) {
+        return source.readInt() != 0 ? source.readLong() : null;
+    }
+
+    protected static void writeNullableByteArray(Parcel dest, byte[] value) {
+        if (value != null) {
+            dest.writeInt(1);
+            dest.writeByteArray(value);
+        } else {
+            dest.writeInt(0);
+        }
+    }
+
+    protected static byte[] readNullableByteArray(Parcel source) {
+        return source.readInt() != 0 ? source.createByteArray() : null;
     }
 
     /** This is an enum of all possible log events.

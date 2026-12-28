@@ -16,25 +16,12 @@
 
 package org.openintents.ssh.authentication.request;
 
-import android.content.Intent;
 import org.openintents.ssh.authentication.SshAuthenticationApi;
 
-public class PublicKeyRequest extends Request {
-
-    private String mKeyId;
+public class PublicKeyRequest extends KeyIdRequest {
 
     public PublicKeyRequest(String keyId) {
-        mKeyId = keyId;
-    }
-
-    @Override
-    protected void getData(Intent intent) {
-        mKeyId = intent.getStringExtra(SshAuthenticationApi.EXTRA_KEY_ID);
-    }
-
-    @Override
-    protected void putData(Intent request) {
-        request.putExtra(SshAuthenticationApi.EXTRA_KEY_ID, mKeyId);
+        super(keyId);
     }
 
     @Override
@@ -43,7 +30,7 @@ public class PublicKeyRequest extends Request {
     }
 
     public String getKeyID() {
-        return mKeyId;
+        return getKeyIdValue();
     }
 
 }

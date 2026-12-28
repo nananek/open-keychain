@@ -20,27 +20,19 @@ package org.sufficientlysecure.keychain.keyimport;
 
 import androidx.annotation.NonNull;
 
-import okhttp3.MediaType;
-import okhttp3.ResponseBody;
-import org.sufficientlysecure.keychain.network.OkHttpClientFactory;
-import org.sufficientlysecure.keychain.pgp.PgpHelper;
 import org.sufficientlysecure.keychain.ui.util.KeyFormattingUtils;
 import org.sufficientlysecure.keychain.util.ParcelableProxy;
 import timber.log.Timber;
 import okhttp3.FormBody;
 import okhttp3.HttpUrl;
-import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
-import java.net.Proxy;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
-import java.nio.charset.Charset;
-import java.nio.charset.UnsupportedCharsetException;
 import java.util.ArrayList;
 import java.util.GregorianCalendar;
 import java.util.Locale;
@@ -133,9 +125,6 @@ public class HkpKeyserverClient implements KeyserverClient {
                             "+)", // one or more uid lines
                     Pattern.CASE_INSENSITIVE
             );
-
-    private static final Charset UTF_8 = Charset.forName("utf-8");
-
 
     private HkpKeyserverAddress hkpKeyserver;
 
@@ -325,15 +314,7 @@ public class HkpKeyserverClient implements KeyserverClient {
             }
             throw new KeyserverClient.QueryFailedException("not found");
         }
-        if (data == null) {
-            throw new KeyserverClient.QueryFailedException("data is null");
-        }
-
-        Matcher matcher = PgpHelper.PGP_PUBLIC_KEY.matcher(data);
-        if (matcher.find()) {
-            return matcher.group(1);
-        }
-        throw new KeyserverClient.QueryFailedException("data is null");
+        return KeyserverHttpHelper.extractArmoredPublicKey(data);
     }
 
     @Override
@@ -352,12 +333,10 @@ public class HkpKeyserverClient implements KeyserverClient {
                     .post(formBody)
                     .build();
 
-            Response response =
-                    OkHttpClientFactory.getClientPinnedIfAvailable(url.url(), proxy.getProxy())
-                            .newCall(request)
-                            .execute();
+            Response response = KeyserverHttpHelper.executeRequest(
+                    url.url(), request, proxy.getProxy(), false);
 
-            String responseBody = getResponseBodyAsUtf8(response);
+            String responseBody = KeyserverHttpHelper.readResponseBodyAsUtf8(response);
 
             Timber.d("Adding key with URL: " + url
                     + ", response code: " + response.code()
@@ -389,18 +368,15 @@ public class HkpKeyserverClient implements KeyserverClient {
 
     private String query(HttpUrl url, @NonNull ParcelableProxy proxy) throws KeyserverClient.QueryFailedException, HttpError {
         try {
-            OkHttpClient client = OkHttpClientFactory.getClientPinnedIfAvailable(url.url(), proxy.getProxy());
-
             Request request = new Request.Builder()
                     .url(url)
                     .build();
 
-            Response response = client
-                    .newCall(request)
-                    .execute();
+            Response response = KeyserverHttpHelper.executeRequest(
+                    url.url(), request, proxy.getProxy(), false);
 
             // contains body both in case of success or failure
-            String responseBody = getResponseBodyAsUtf8(response);
+            String responseBody = KeyserverHttpHelper.readResponseBodyAsUtf8(response);
 
             if (response.isSuccessful()) {
                 return responseBody;
@@ -409,33 +385,13 @@ public class HkpKeyserverClient implements KeyserverClient {
             }
         } catch (IOException e) {
             Timber.e(e, "IOException at HkpKeyserver");
-            String proxyInfo = proxy.getProxy() == Proxy.NO_PROXY ? "" : " Using proxy " + proxy.getProxy();
+            String proxyInfo = KeyserverHttpHelper.proxySuffix(proxy.getProxy());
             Throwable cause = e.getCause();
             String causeName = cause != null ? cause.getClass().getSimpleName() : "generic";
             throw new KeyserverClient.QueryFailedException(String.format(
                     "Network error (%s) for '%s'. Check your Internet connection! %s",
                     causeName, hkpKeyserver.getUrl(), proxyInfo));
         }
-    }
-
-    private String getResponseBodyAsUtf8(Response response) throws IOException {
-        String responseBody;
-        ResponseBody body = response.body();
-        if (body == null) {
-            throw new IOException("Response from keyserver was empty");
-        }
-        try {
-            MediaType mediaType = body.contentType();
-            Charset charset = mediaType != null ? mediaType.charset(UTF_8) : UTF_8;
-            if (charset == null) {
-                charset = UTF_8;
-            }
-            responseBody = new String(body.bytes(), charset);
-        } catch (UnsupportedCharsetException e) {
-            responseBody = new String(body.bytes(), UTF_8);
-        }
-
-        return responseBody;
     }
 
     private static class HttpError extends Exception {
