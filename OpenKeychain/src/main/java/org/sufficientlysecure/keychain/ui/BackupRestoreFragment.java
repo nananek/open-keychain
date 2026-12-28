@@ -18,19 +18,13 @@
 package org.sufficientlysecure.keychain.ui;
 
 
-import java.io.File;
-import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Iterator;
-import java.util.Locale;
 
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.AsyncTask;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.Pair;
 import android.view.LayoutInflater;
@@ -54,8 +48,8 @@ import org.sufficientlysecure.keychain.service.BackupKeyringParcel;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.ui.base.CryptoOperationFragment;
+import org.sufficientlysecure.keychain.ui.util.BackupFileHelper;
 import org.sufficientlysecure.keychain.ui.util.Notify;
-import org.sufficientlysecure.keychain.ui.util.Notify.Style;
 import org.sufficientlysecure.keychain.util.FileHelper;
 
 public class BackupRestoreFragment extends CryptoOperationFragment<BackupKeyringParcel, ExportResult> {
@@ -193,9 +187,7 @@ public class BackupRestoreFragment extends CryptoOperationFragment<BackupKeyring
     }
 
     private void exportContactKeysToFileOrShare() {
-        String date = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
-        String filename =
-                Constants.FILE_ENCRYPTED_BACKUP_PREFIX + date + Constants.FILE_EXTENSION_ENCRYPTED_BACKUP_PUBLIC;
+        String filename = BackupFileHelper.buildBackupFilename(false);
 
         if (cachedBackupUri == null) {
             cachedBackupUri = TemporaryFileProvider.createFile(getContext(), filename,
@@ -206,44 +198,9 @@ public class BackupRestoreFragment extends CryptoOperationFragment<BackupKeyring
         }
 
         if (shareNotSave) {
-            Intent intent = new Intent(Intent.ACTION_SEND);
-            intent.setType(Constants.MIME_TYPE_KEYS);
-            intent.putExtra(Intent.EXTRA_STREAM, cachedBackupUri);
-            startActivity(intent);
+            BackupFileHelper.shareBackupFile(this, cachedBackupUri, Constants.MIME_TYPE_KEYS);
         } else {
-            saveFile(filename, false);
-        }
-    }
-
-    private void saveFile(final String filename, boolean overwrite) {
-        FragmentActivity activity = getActivity();
-        if (activity == null) {
-            return;
-        }
-
-        // for kitkat and above, we have the document api
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            FileHelper.saveDocument(this, filename, Constants.MIME_TYPE_ENCRYPTED_ALTERNATE, REQUEST_SAVE_FILE);
-            return;
-        }
-
-        if (!Constants.Path.APP_DIR.mkdirs()) {
-            Notify.create(activity, R.string.snack_backup_error_saving, Style.ERROR).show();
-            return;
-        }
-
-        File file = new File(Constants.Path.APP_DIR, filename);
-
-        if (!overwrite && file.exists()) {
-            Notify.create(activity, R.string.snack_backup_exists, Style.WARN, () -> saveFile(filename, true), R.string.snack_btn_overwrite).show();
-            return;
-        }
-
-        try {
-            FileHelper.copyUriData(activity, cachedBackupUri, Uri.fromFile(file));
-            Notify.create(activity, R.string.snack_backup_saved_dir, Style.OK).show();
-        } catch (IOException e) {
-            Notify.create(activity, R.string.snack_backup_error_saving, Style.ERROR).show();
+            BackupFileHelper.saveBackupFile(this, cachedBackupUri, filename, false, REQUEST_SAVE_FILE);
         }
     }
 
@@ -304,13 +261,7 @@ public class BackupRestoreFragment extends CryptoOperationFragment<BackupKeyring
                 if (resultCode != Activity.RESULT_OK || activity == null || data == null) {
                     return;
                 }
-                try {
-                    Uri outputUri = data.getData();
-                    FileHelper.copyUriData(activity, cachedBackupUri, outputUri);
-                    Notify.create(activity, R.string.snack_backup_saved, Style.OK).show();
-                } catch (IOException e) {
-                    Notify.create(activity, R.string.snack_backup_error_saving, Style.ERROR).show();
-                }
+                BackupFileHelper.copyBackupUri(activity, cachedBackupUri, data.getData());
             }
 
             default: {

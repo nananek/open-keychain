@@ -21,8 +21,6 @@ package org.sufficientlysecure.keychain.ui;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Message;
 import android.os.Messenger;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
@@ -40,6 +38,7 @@ import org.sufficientlysecure.keychain.ui.adapter.UserIdsAddedAdapter;
 import org.sufficientlysecure.keychain.ui.dialog.AddSubkeyDialogFragment;
 import org.sufficientlysecure.keychain.ui.dialog.AddUserIdDialogFragment;
 import org.sufficientlysecure.keychain.ui.dialog.SetPassphraseDialogFragment;
+import org.sufficientlysecure.keychain.ui.util.MessengerHelper;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 import timber.log.Timber;
 
@@ -128,22 +127,18 @@ public class EditKeyFragment extends Fragment {
     }
 
     private void changePassphrase() {
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                if (message.what == SetPassphraseDialogFragment.MESSAGE_OKAY) {
-                    Bundle data = message.getData();
-
-                    // cache new returned passphrase!
-                    mSkpBuilder.setNewUnlock(ChangeUnlockParcel.createChangeUnlockParcel(
-                            mSkpBuilder.getMasterKeyId(), mSkpBuilder.getFingerprint(),
-                            data.getParcelable(SetPassphraseDialogFragment.MESSAGE_NEW_PASSPHRASE)));
-                }
-            }
-        };
-
         // Create a new Messenger for the communication back
-        Messenger messenger = new Messenger(returnHandler);
+        Messenger messenger = MessengerHelper.createMessenger(message -> {
+            if (message.what == SetPassphraseDialogFragment.MESSAGE_OKAY) {
+                Bundle data = message.getData();
+
+                // cache new returned passphrase!
+                mSkpBuilder.setNewUnlock(ChangeUnlockParcel.createChangeUnlockParcel(
+                        mSkpBuilder.getMasterKeyId(), mSkpBuilder.getFingerprint(),
+                        data.getParcelable(SetPassphraseDialogFragment.MESSAGE_NEW_PASSPHRASE)));
+            }
+            return false;
+        });
 
         SetPassphraseDialogFragment setPassphraseDialog = SetPassphraseDialogFragment.newInstance(
                 messenger, R.string.title_change_passphrase);
@@ -152,21 +147,17 @@ public class EditKeyFragment extends Fragment {
     }
 
     private void addUserId() {
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                if (message.what == SetPassphraseDialogFragment.MESSAGE_OKAY) {
-                    Bundle data = message.getData();
-
-                    // add new user id
-                    mUserIdsAddedAdapter.add(data
-                            .getString(AddUserIdDialogFragment.MESSAGE_DATA_USER_ID));
-                }
-            }
-        };
-
         // Create a new Messenger for the communication back
-        Messenger messenger = new Messenger(returnHandler);
+        Messenger messenger = MessengerHelper.createMessenger(message -> {
+            if (message.what == SetPassphraseDialogFragment.MESSAGE_OKAY) {
+                Bundle data = message.getData();
+
+                // add new user id
+                mUserIdsAddedAdapter.add(data
+                        .getString(AddUserIdDialogFragment.MESSAGE_DATA_USER_ID));
+            }
+            return false;
+        });
 
         // pre-fill out primary name
         String predefinedName = KeyRing.splitUserId(mPrimaryUserId).name;

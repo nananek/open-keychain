@@ -23,8 +23,6 @@ import java.util.List;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Message;
 import android.os.Messenger;
 import android.view.ActionMode;
 import android.view.LayoutInflater;
@@ -59,6 +57,8 @@ import org.sufficientlysecure.keychain.ui.base.CryptoOperationHelper;
 import org.sufficientlysecure.keychain.ui.dialog.AddSubkeyDialogFragment;
 import org.sufficientlysecure.keychain.ui.dialog.EditSubkeyDialogFragment;
 import org.sufficientlysecure.keychain.ui.dialog.EditSubkeyExpiryDialogFragment;
+import org.sufficientlysecure.keychain.ui.util.EditKeyOperationHelper;
+import org.sufficientlysecure.keychain.ui.util.MessengerHelper;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.DividerItemDecoration;
 
 
@@ -124,9 +124,7 @@ public class ViewKeyAdvSubkeysFragment extends Fragment {
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (mEditKeyHelper != null) {
-            mEditKeyHelper.handleActivityResult(requestCode, resultCode, data);
-        }
+        EditKeyOperationHelper.handleActivityResult(mEditKeyHelper, requestCode, resultCode, data);
 
         super.onActivityResult(requestCode, resultCode, data);
     }
@@ -211,28 +209,24 @@ public class ViewKeyAdvSubkeysFragment extends Fragment {
             return;
         }
 
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                switch (message.what) {
-                    case EditSubkeyDialogFragment.MESSAGE_CHANGE_EXPIRY:
-                        editSubkeyExpiry(item);
-                        break;
-                    case EditSubkeyDialogFragment.MESSAGE_REVOKE:
-                        Keys subKey = item.subkeyInfo;
-                        subkeyEditViewModel.skpBuilder.addRevokeSubkey(subKey.getKey_id());
-                        break;
-                    case EditSubkeyDialogFragment.MESSAGE_STRIP: {
-                        editSubkeyToggleStrip(item);
-                        break;
-                    }
-                }
-                subkeysAdapter.notifyItemChanged(position);
-            }
-        };
-
         // Create a new Messenger for the communication back
-        final Messenger messenger = new Messenger(returnHandler);
+        final Messenger messenger = MessengerHelper.createMessenger(message -> {
+            switch (message.what) {
+                case EditSubkeyDialogFragment.MESSAGE_CHANGE_EXPIRY:
+                    editSubkeyExpiry(item);
+                    break;
+                case EditSubkeyDialogFragment.MESSAGE_REVOKE:
+                    Keys subKey = item.subkeyInfo;
+                    subkeyEditViewModel.skpBuilder.addRevokeSubkey(subKey.getKey_id());
+                    break;
+                case EditSubkeyDialogFragment.MESSAGE_STRIP: {
+                    editSubkeyToggleStrip(item);
+                    break;
+                }
+            }
+            subkeysAdapter.notifyItemChanged(position);
+            return false;
+        });
 
         DialogFragmentWorkaround.INTERFACE.runnableRunDelayed(() -> {
             EditSubkeyDialogFragment dialogFragment = EditSubkeyDialogFragment.newInstance(messenger);
@@ -257,23 +251,19 @@ public class ViewKeyAdvSubkeysFragment extends Fragment {
         final Long creationDate = subKey.getCreation();
         final Long expiryDate = subKey.getExpiry();
 
-        Handler returnHandler = new Handler() {
-            @Override
-            public void handleMessage(Message message) {
-                switch (message.what) {
-                    case EditSubkeyExpiryDialogFragment.MESSAGE_NEW_EXPIRY:
-                        Long expiry = (Long) message.getData().getSerializable(
-                                EditSubkeyExpiryDialogFragment.MESSAGE_DATA_EXPIRY);
-                        subkeyEditViewModel.skpBuilder.addOrReplaceSubkeyChange(
-                                SubkeyChange.createFlagsOrExpiryChange(keyId, null, expiry));
-                        break;
-                }
-                subkeysAdapter.notifyDataSetChanged();
-            }
-        };
-
         // Create a new Messenger for the communication back
-        final Messenger messenger = new Messenger(returnHandler);
+        final Messenger messenger = MessengerHelper.createMessenger(message -> {
+            switch (message.what) {
+                case EditSubkeyExpiryDialogFragment.MESSAGE_NEW_EXPIRY:
+                    Long expiry = (Long) message.getData().getSerializable(
+                            EditSubkeyExpiryDialogFragment.MESSAGE_DATA_EXPIRY);
+                    subkeyEditViewModel.skpBuilder.addOrReplaceSubkeyChange(
+                            SubkeyChange.createFlagsOrExpiryChange(keyId, null, expiry));
+                    break;
+            }
+            subkeysAdapter.notifyDataSetChanged();
+            return false;
+        });
 
         DialogFragmentWorkaround.INTERFACE.runnableRunDelayed(() -> {
             EditSubkeyExpiryDialogFragment dialogFragment =
@@ -285,38 +275,8 @@ public class ViewKeyAdvSubkeysFragment extends Fragment {
 
 
     private void editKey(final ActionMode mode) {
-        CryptoOperationHelper.Callback<SaveKeyringParcel, EditKeyResult> editKeyCallback
-                = new CryptoOperationHelper.Callback<SaveKeyringParcel, EditKeyResult>() {
-
-            @Override
-            public SaveKeyringParcel createOperationInput() {
-                return subkeyEditViewModel.skpBuilder.build();
-            }
-
-            @Override
-            public void onCryptoOperationSuccess(EditKeyResult result) {
-                mode.finish();
-                result.createNotify(getActivity()).show();
-            }
-
-            @Override
-            public void onCryptoOperationCancelled() {
-                mode.finish();
-            }
-
-            @Override
-            public void onCryptoOperationError(EditKeyResult result) {
-                mode.finish();
-                result.createNotify(getActivity()).show();
-            }
-
-            @Override
-            public boolean onCryptoSetProgress(String msg, int progress, int max) {
-                return false;
-            }
-        };
-        mEditKeyHelper = new CryptoOperationHelper<>(1, this, editKeyCallback, R.string.progress_saving);
-        mEditKeyHelper.cryptoOperation();
+        mEditKeyHelper = EditKeyOperationHelper.start(this, mode,
+                () -> subkeyEditViewModel.skpBuilder.build());
     }
 
 }

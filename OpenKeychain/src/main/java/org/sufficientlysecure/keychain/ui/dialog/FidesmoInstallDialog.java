@@ -17,17 +17,12 @@
 
 package org.sufficientlysecure.keychain.ui.dialog;
 
-import android.app.Dialog;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Bundle;
-import androidx.annotation.NonNull;
-import androidx.fragment.app.DialogFragment;
 
 import org.sufficientlysecure.keychain.R;
 
-public class FidesmoInstallDialog extends DialogFragment {
+public class FidesmoInstallDialog extends BaseFidesmoInstallDialog {
 
     // URLs for Google Play app and to install apps via browser
     private final static String PLAY_STORE_URI = "market://details?id=";
@@ -36,31 +31,29 @@ public class FidesmoInstallDialog extends DialogFragment {
     // Fidesmo constants
     private static final String FIDESMO_APP_PACKAGE = "com.fidesmo.sec.android";
 
-    @NonNull
     @Override
-    public Dialog onCreateDialog(Bundle savedInstanceState) {
-        CustomAlertDialogBuilder mCustomAlertDialogBuilder = new CustomAlertDialogBuilder(getActivity());
-        mCustomAlertDialogBuilder.setTitle(getString(R.string.prompt_fidesmo_app_install_title));
-        mCustomAlertDialogBuilder.setMessage(getString(R.string.prompt_fidesmo_app_install_message));
-        mCustomAlertDialogBuilder.setPositiveButton(
-                getString(R.string.prompt_fidesmo_app_install_button_positive),
-                new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                dismiss();
-                startPlayStoreFidesmoAppActivity();
-            }
-        });
-        mCustomAlertDialogBuilder.setNegativeButton(
-                getString(R.string.prompt_fidesmo_app_install_button_negative),
-                new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                dismiss();
-            }
-        });
+    protected int getTitleRes() {
+        return R.string.prompt_fidesmo_app_install_title;
+    }
 
-        return mCustomAlertDialogBuilder.show();
+    @Override
+    protected int getMessageRes() {
+        return R.string.prompt_fidesmo_app_install_message;
+    }
+
+    @Override
+    protected int getPositiveButtonRes() {
+        return R.string.prompt_fidesmo_app_install_button_positive;
+    }
+
+    @Override
+    protected int getNegativeButtonRes() {
+        return R.string.prompt_fidesmo_app_install_button_negative;
+    }
+
+    @Override
+    protected void onInstallConfirmed() {
+        startPlayStoreFidesmoAppActivity();
     }
 
     private void startPlayStoreFidesmoAppActivity() {
