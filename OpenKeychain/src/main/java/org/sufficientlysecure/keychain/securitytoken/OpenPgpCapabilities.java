@@ -176,23 +176,8 @@ public abstract class OpenPgpCapabilities {
                     case 0x73:
                         parseDdo((Iso7816TLV.Iso7816CompositeTLV) tlv);
                         break;
-                    case 0xC0:
-                        parseExtendedCaps(tlv.mV);
-                        break;
-                    case 0xC1:
-                        signKeyFormat(KeyFormat.fromBytes(tlv.mV));
-                        break;
-                    case 0xC2:
-                        encryptKeyFormat(KeyFormat.fromBytes(tlv.mV));
-                        break;
-                    case 0xC3:
-                        authKeyFormat(KeyFormat.fromBytes(tlv.mV));
-                        break;
-                    case 0xC4:
-                        pwStatusBytes(tlv.mV);
-                        break;
-                    case 0xC5:
-                        parseFingerprints(tlv.mV);
+                    default:
+                        parseCommonTlv(tlv);
                         break;
                 }
             }
@@ -202,26 +187,30 @@ public abstract class OpenPgpCapabilities {
 
         private void parseDdo(Iso7816TLV.Iso7816CompositeTLV tlvs) {
             for (Iso7816TLV tlv : tlvs.mSubs) {
-                switch (tlv.mT) {
-                    case 0xC0:
-                        parseExtendedCaps(tlv.mV);
-                        break;
-                    case 0xC1:
-                        signKeyFormat(KeyFormat.fromBytes(tlv.mV));
-                        break;
-                    case 0xC2:
-                        encryptKeyFormat(KeyFormat.fromBytes(tlv.mV));
-                        break;
-                    case 0xC3:
-                        authKeyFormat(KeyFormat.fromBytes(tlv.mV));
-                        break;
-                    case 0xC4:
-                        pwStatusBytes(tlv.mV);
-                        break;
-                    case 0xC5:
-                        parseFingerprints(tlv.mV);
-                        break;
-                }
+                parseCommonTlv(tlv);
+            }
+        }
+
+        private void parseCommonTlv(Iso7816TLV tlv) {
+            switch (tlv.mT) {
+                case 0xC0:
+                    parseExtendedCaps(tlv.mV);
+                    break;
+                case 0xC1:
+                    signKeyFormat(KeyFormat.fromBytes(tlv.mV));
+                    break;
+                case 0xC2:
+                    encryptKeyFormat(KeyFormat.fromBytes(tlv.mV));
+                    break;
+                case 0xC3:
+                    authKeyFormat(KeyFormat.fromBytes(tlv.mV));
+                    break;
+                case 0xC4:
+                    pwStatusBytes(tlv.mV);
+                    break;
+                case 0xC5:
+                    parseFingerprints(tlv.mV);
+                    break;
             }
         }
 

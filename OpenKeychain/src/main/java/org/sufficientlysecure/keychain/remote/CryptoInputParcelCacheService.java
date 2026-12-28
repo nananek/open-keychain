@@ -22,8 +22,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Binder;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Message;
 import android.os.Messenger;
@@ -33,6 +31,7 @@ import androidx.annotation.Nullable;
 import org.openintents.openpgp.util.OpenPgpApi;
 import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
+import org.sufficientlysecure.keychain.util.MessengerRequestHelper;
 import timber.log.Timber;
 
 import java.util.Arrays;
@@ -204,46 +203,13 @@ public class CryptoInputParcelCacheService extends Service {
         Intent intent = new Intent(context, CryptoInputParcelCacheService.class);
         intent.setAction(ACTION_GET);
 
-        final Object mutex = new Object();
-        final Message returnMessage = Message.obtain();
-
-        HandlerThread handlerThread = new HandlerThread("getParcelableThread");
-        handlerThread.start();
-        Handler returnHandler = new Handler(handlerThread.getLooper()) {
-            @Override
-            public void handleMessage(Message message) {
-                // copy over result to handle after mutex.wait
-                returnMessage.what = message.what;
-                returnMessage.copyFrom(message);
-                synchronized (mutex) {
-                    mutex.notify();
-                }
-                // quit handlerThread
-                getLooper().quit();
-            }
-        };
-
-        // Create a new Messenger for the communication back
-        Messenger messenger = new Messenger(returnHandler);
         intent.putExtra(EXTRA_UUID1, uuid.getMostSignificantBits());
         intent.putExtra(EXTRA_UUID2, uuid.getLeastSignificantBits());
-        intent.putExtra(EXTRA_MESSENGER, messenger);
         if (binding != null) {
             binding.writeToIntent(intent);
         }
-        // send intent to this service
-        context.startService(intent);
-
-        // Wait on mutex until parcelable is returned to handlerThread. Note that this local
-        // variable is used in the handler closure above, so it does make sense here!
-        // noinspection SynchronizationOnLocalVariableOrMethodParameter
-        synchronized (mutex) {
-            try {
-                mutex.wait(3000);
-            } catch (InterruptedException e) {
-                // don't care
-            }
-        }
+        Message returnMessage = MessengerRequestHelper.sendAndWait(context, intent,
+                EXTRA_MESSENGER, "getParcelableThread", MessengerRequestHelper.DEFAULT_TIMEOUT_MS);
 
         switch (returnMessage.what) {
             case MSG_GET_OKAY:
