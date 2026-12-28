@@ -125,6 +125,24 @@ public class SshAuthenticationApi {
     public static final String EXTRA_SSH_PUBLIC_KEY = "ssh_public_key";
 
     /**
+     * ACTION_GET_AUTH_KEYS
+     *
+     * List all usable SSH authentication subkeys for a master key.
+     * The first entry is the effective authentication subkey. Passing an
+     * authentication subkey id returns the same list for its master key.
+     *
+     * required extras:
+     * String        EXTRA_KEY_ID
+     *
+     * returned extras:
+     * String[]      EXTRA_KEY_IDS
+     * String[]      EXTRA_KEY_DESCRIPTIONS
+     */
+    public static final String ACTION_GET_AUTH_KEYS = "org.openintents.ssh.action.GET_AUTH_KEYS";
+    public static final String EXTRA_KEY_IDS = "key_ids";
+    public static final String EXTRA_KEY_DESCRIPTIONS = "key_descriptions";
+
+    /**
      * Error result of type SshAuthenticationApiError
      */
     public static final String EXTRA_ERROR = "error";

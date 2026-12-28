@@ -20,7 +20,9 @@ package org.sufficientlysecure.keychain.remote;
 
 import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -115,6 +117,8 @@ public class SshAuthenticationService extends Service {
                 return getAuthenticationPublicKey(intent, false);
             case SshAuthenticationApi.ACTION_GET_SSH_PUBLIC_KEY:
                 return getAuthenticationPublicKey(intent, true);
+            case SshAuthenticationApi.ACTION_GET_AUTH_KEYS:
+                return getAuthenticationKeys(intent);
             default:
                 return createErrorResult(SshAuthenticationApiError.UNKNOWN_ACTION, "Unknown action");
         }
@@ -348,6 +352,138 @@ public class SshAuthenticationService extends Service {
         }
     }
 
+    private Intent getAuthenticationKeys(Intent data) {
+        Intent errorIntent = checkForKeyId(data);
+        if (errorIntent != null) {
+            return errorIntent;
+        }
+
+        long requestedKeyId = getKeyId(data);
+        AuthenticationKeyReference keyReference;
+        try {
+            keyReference = resolveAuthenticationKeyReference(requestedKeyId);
+        } catch (NotFoundException e) {
+            return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
+                    "Key for master key id not found", e);
+        } catch (PgpKeyNotFoundException e) {
+            return createExceptionErrorResult(SshAuthenticationApiError.NO_AUTH_KEY,
+                    "Key is not an authentication subkey", e);
+        }
+
+        List<Long> authSubKeyIds;
+        try {
+            authSubKeyIds = listUsableAuthenticationSubKeyIds(keyReference.masterKeyId);
+        } catch (NotFoundException e) {
+            return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
+                    "Key for master key id not found", e);
+        }
+        if (authSubKeyIds.isEmpty()) {
+            return createErrorResult(SshAuthenticationApiError.NO_AUTH_KEY,
+                    "No usable authentication subkey found");
+        }
+
+        String[] keyIds = new String[authSubKeyIds.size()];
+        String[] keyDescriptions = new String[authSubKeyIds.size()];
+        try {
+            for (int i = 0; i < authSubKeyIds.size(); i++) {
+                long authSubKeyId = authSubKeyIds.get(i);
+                keyIds[i] = String.valueOf(authSubKeyId);
+                keyDescriptions[i] = getDescription(keyReference, authSubKeyId);
+            }
+        } catch (NotFoundException e) {
+            return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
+                    "Could not create description", e);
+        }
+
+        Intent result = new Intent();
+        result.putExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, SshAuthenticationApi.RESULT_CODE_SUCCESS);
+        result.putExtra(SshAuthenticationApi.EXTRA_KEY_IDS, keyIds);
+        result.putExtra(SshAuthenticationApi.EXTRA_KEY_DESCRIPTIONS, keyDescriptions);
+        return result;
+    }
+
+    List<Long> listUsableAuthenticationSubKeyIds(long masterKeyId) throws NotFoundException {
+        CanonicalizedPublicKeyRing publicKeyRing =
+                mKeyRepository.getCanonicalizedPublicKeyRing(masterKeyId);
+        if (publicKeyRing == null) {
+            throw new NotFoundException("Key ring not found");
+        }
+
+        CanonicalizedSecretKeyRing secretKeyRing;
+        try {
+            secretKeyRing = mKeyRepository.getCanonicalizedSecretKeyRing(masterKeyId);
+        } catch (NotFoundException e) {
+            secretKeyRing = null;
+        }
+
+        List<CanonicalizedPublicKey> usableKeys = new ArrayList<>();
+        for (CanonicalizedPublicKey publicKey : publicKeyRing.publicKeyIterator()) {
+            if (publicKey.isMasterKey()) {
+                continue;
+            }
+            if (getAuthenticationSubkeyUnusableReason(publicKeyRing, publicKey) != null) {
+                continue;
+            }
+            if (secretKeyRing == null || secretKeyRing.getSecretKey(publicKey.getKeyId()) == null) {
+                continue;
+            }
+            usableKeys.add(publicKey);
+        }
+        if (usableKeys.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        final Long effectiveAuthSubKeyId;
+        try {
+            effectiveAuthSubKeyId = mKeyRepository.getEffectiveAuthenticationKeyId(masterKeyId);
+        } catch (NotFoundException e) {
+            // Fall back to deterministic ordering below.
+            Collections.sort(usableKeys, DETERMINISTIC_AUTH_KEY_ORDER);
+            return toKeyIds(usableKeys);
+        }
+
+        Collections.sort(usableKeys, new Comparator<CanonicalizedPublicKey>() {
+            @Override
+            public int compare(CanonicalizedPublicKey first, CanonicalizedPublicKey second) {
+                boolean firstIsEffective = first.getKeyId() == effectiveAuthSubKeyId;
+                boolean secondIsEffective = second.getKeyId() == effectiveAuthSubKeyId;
+                if (firstIsEffective != secondIsEffective) {
+                    return firstIsEffective ? -1 : 1;
+                }
+                return DETERMINISTIC_AUTH_KEY_ORDER.compare(first, second);
+            }
+        });
+        return toKeyIds(usableKeys);
+    }
+
+    private static List<Long> toKeyIds(List<CanonicalizedPublicKey> keys) {
+        List<Long> keyIds = new ArrayList<>(keys.size());
+        for (CanonicalizedPublicKey key : keys) {
+            keyIds.add(key.getKeyId());
+        }
+        return keyIds;
+    }
+
+    private static final Comparator<CanonicalizedPublicKey> DETERMINISTIC_AUTH_KEY_ORDER =
+            new Comparator<CanonicalizedPublicKey>() {
+                @Override
+                public int compare(CanonicalizedPublicKey first, CanonicalizedPublicKey second) {
+                    int creationCompare = second.getCreationTime().compareTo(first.getCreationTime());
+                    if (creationCompare != 0) {
+                        return creationCompare;
+                    }
+                    long firstKeyId = first.getKeyId();
+                    long secondKeyId = second.getKeyId();
+                    if (secondKeyId < firstKeyId) {
+                        return -1;
+                    }
+                    if (secondKeyId > firstKeyId) {
+                        return 1;
+                    }
+                    return 0;
+                }
+            };
+
     private Intent getX509PublicKey(long masterKeyId, long authSubKeyId) throws KeyRepository.NotFoundException, PgpKeyNotFoundException, NoSuchAlgorithmException {
         byte[] encodedPublicKey;
         int algorithm;
@@ -420,19 +556,29 @@ public class SshAuthenticationService extends Service {
                 throw new NotFoundException("Key ring not found");
             }
             CanonicalizedPublicKey publicKey = publicKeyRing.getPublicKey(requestedKeyId);
-            if (publicKey == null || !publicKey.canAuthenticate()) {
-                throw new PgpKeyNotFoundException("Key is not an authentication subkey");
-            }
-            if (publicKeyRing.isRevoked() || publicKeyRing.isExpired()
-                    || publicKey.isRevoked() || publicKey.isExpired()) {
-                throw new PgpKeyNotFoundException("Authentication subkey is revoked or expired");
-            }
-            if (!publicKey.isValid() || !publicKey.isSecure()) {
-                throw new PgpKeyNotFoundException("Authentication subkey is not valid or not secure");
+            String unusableReason = getAuthenticationSubkeyUnusableReason(publicKeyRing, publicKey);
+            if (unusableReason != null) {
+                throw new PgpKeyNotFoundException(unusableReason);
             }
             return new AuthenticationKeyReference(masterKeyId, requestedKeyId);
         }
         return new AuthenticationKeyReference(requestedKeyId, null);
+    }
+
+    @Nullable
+    private static String getAuthenticationSubkeyUnusableReason(CanonicalizedPublicKeyRing publicKeyRing,
+            @Nullable CanonicalizedPublicKey publicKey) {
+        if (publicKey == null || !publicKey.canAuthenticate()) {
+            return "Key is not an authentication subkey";
+        }
+        if (publicKeyRing.isRevoked() || publicKeyRing.isExpired()
+                || publicKey.isRevoked() || publicKey.isExpired()) {
+            return "Authentication subkey is revoked or expired";
+        }
+        if (!publicKey.isValid() || !publicKey.isSecure()) {
+            return "Authentication subkey is not valid or not secure";
+        }
+        return null;
     }
 
     private long resolveAuthenticationSubKeyId(AuthenticationKeyReference keyReference)
