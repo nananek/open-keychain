@@ -231,4 +231,35 @@ public class PromoteKeyOperationTest {
         }
     }
 
+    @Test
+    public void testPromoteDivertSameSubkeyUpdatesCardSerial() throws Exception {
+        KeyWritableRepository keyRepository =
+                KeyWritableRepository.create(RuntimeEnvironment.getApplication());
+        PromoteKeyOperation op = new PromoteKeyOperation(RuntimeEnvironment.getApplication(),
+                keyRepository, null, null);
+
+        byte[] aidFirst = Hex.decode("D2760001240102000000012345670000");
+        byte[] aidSecond = Hex.decode("D2760001240102000000012345670001");
+        long keyId = KeyringTestingHelper.getSubkeyId(mStaticRing, 1);
+        byte[] fingerprint = mStaticRing.getPublicKey(keyId).getFingerprint();
+
+        PromoteKeyResult firstResult = op.execute(
+                PromoteKeyringParcel.createPromoteKeyringParcel(mStaticRing.getMasterKeyId(), aidFirst,
+                        Arrays.asList(fingerprint)), null);
+        Assert.assertTrue("first promotion must succeed", firstResult.success());
+
+        PromoteKeyResult secondResult = op.execute(
+                PromoteKeyringParcel.createPromoteKeyringParcel(mStaticRing.getMasterKeyId(), aidSecond,
+                        Arrays.asList(fingerprint)), null);
+        Assert.assertTrue("second promotion must succeed", secondResult.success());
+
+        CanonicalizedSecretKeyRing ring =
+                keyRepository.getCanonicalizedSecretKeyRing(mStaticRing.getMasterKeyId());
+        CanonicalizedSecretKey key = ring.getSecretKey(keyId);
+        Assert.assertEquals("subkey must stay divert-to-card",
+                SecretKeyType.DIVERT_TO_CARD, key.getSecretKeyTypeSuperExpensive());
+        Assert.assertArrayEquals("new card serial must replace the old serial",
+                aidSecond, key.getIv());
+    }
+
 }

@@ -48,6 +48,7 @@ import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
 import org.sufficientlysecure.keychain.operations.results.OperationResult.LogEntryParcel;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKey;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedPublicKeyRing;
+import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 import org.sufficientlysecure.keychain.pgp.SshPublicKey;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
 import org.sufficientlysecure.keychain.pgp.exception.PgpKeyNotFoundException;
@@ -157,6 +158,17 @@ public class SshAuthenticationService extends Service {
         }
 
         long masterKeyId = keyReference.masterKeyId;
+        try {
+            CanonicalizedSecretKeyRing secretKeyRing =
+                    mKeyRepository.getCanonicalizedSecretKeyRing(masterKeyId);
+            if (secretKeyRing.getSecretKey(authSubKeyId) == null) {
+                return createErrorResult(SshAuthenticationApiError.NO_AUTH_KEY,
+                        "Authentication key not found in secret key ring");
+            }
+        } catch (NotFoundException e) {
+            return createExceptionErrorResult(SshAuthenticationApiError.NO_AUTH_KEY,
+                    "Secret key ring not found", e);
+        }
         authData.setAuthenticationMasterKeyId(masterKeyId);
         authData.setAuthenticationSubKeyId(authSubKeyId);
 
@@ -270,6 +282,8 @@ public class SshAuthenticationService extends Service {
         }
     }
 
+    // Public keys and descriptions are intentionally readable by registered API apps; allowedKeyIds
+    // restricts signing, while authentication and key-selection calls expose public metadata only.
     private Intent getAuthenticationKey(Intent data) {
         long requestedKeyId = getKeyId(data);
         if (requestedKeyId != Constants.key.none) {
@@ -412,6 +426,9 @@ public class SshAuthenticationService extends Service {
             if (publicKeyRing.isRevoked() || publicKeyRing.isExpired()
                     || publicKey.isRevoked() || publicKey.isExpired()) {
                 throw new PgpKeyNotFoundException("Authentication subkey is revoked or expired");
+            }
+            if (!publicKey.isValid() || !publicKey.isSecure()) {
+                throw new PgpKeyNotFoundException("Authentication subkey is not valid or not secure");
             }
             return new AuthenticationKeyReference(masterKeyId, requestedKeyId);
         }

@@ -41,9 +41,13 @@ public class SecurityTokenSubkeyMatcherTest {
         when(tokenAKey.canSign()).thenReturn(true);
         when(tokenAKey.canEncrypt()).thenReturn(true);
         when(tokenAKey.canAuthenticate()).thenReturn(true);
+        when(tokenAKey.isValid()).thenReturn(true);
+        when(tokenAKey.isSecure()).thenReturn(true);
         when(tokenBKey.canSign()).thenReturn(true);
         when(tokenBKey.canEncrypt()).thenReturn(true);
         when(tokenBKey.canAuthenticate()).thenReturn(true);
+        when(tokenBKey.isValid()).thenReturn(true);
+        when(tokenBKey.isSecure()).thenReturn(true);
 
         when(keyRing.secretKeyIterator()).thenReturn(
                 new IterableIterator<>(Arrays.asList(tokenAKey, tokenBKey).iterator()));
@@ -109,5 +113,30 @@ public class SecurityTokenSubkeyMatcherTest {
         SecurityTokenSubkeyMatcher.resolveTokenSubkey(keyRepository,
                 MASTER_KEY_ID, TOKEN_A_SUBKEY_ID, TOKEN_B_SUBKEY_ID,
                 SecurityTokenSubkeyMatcher.Usage.AUTHENTICATE);
+    }
+
+    @Test(expected = IOException.class)
+    public void rejectsFutureDatedTokenSubkey() throws Exception {
+        when(tokenBKey.isValid()).thenReturn(false);
+
+        SecurityTokenSubkeyMatcher.resolveTokenSubkey(keyRepository,
+                MASTER_KEY_ID, TOKEN_A_SUBKEY_ID, TOKEN_B_SUBKEY_ID,
+                SecurityTokenSubkeyMatcher.Usage.AUTHENTICATE);
+    }
+
+    @Test(expected = IOException.class)
+    public void rejectsInsecureTokenSubkey() throws Exception {
+        when(tokenBKey.isSecure()).thenReturn(false);
+
+        SecurityTokenSubkeyMatcher.resolveTokenSubkey(keyRepository,
+                MASTER_KEY_ID, TOKEN_A_SUBKEY_ID, TOKEN_B_SUBKEY_ID,
+                SecurityTokenSubkeyMatcher.Usage.AUTHENTICATE);
+    }
+
+    @Test(expected = IOException.class)
+    public void rejectsDifferentSubkeyWhenMasterKeyIsRequired() throws Exception {
+        SecurityTokenSubkeyMatcher.resolveTokenSubkey(keyRepository,
+                MASTER_KEY_ID, MASTER_KEY_ID, TOKEN_B_SUBKEY_ID,
+                SecurityTokenSubkeyMatcher.Usage.SIGN);
     }
 }

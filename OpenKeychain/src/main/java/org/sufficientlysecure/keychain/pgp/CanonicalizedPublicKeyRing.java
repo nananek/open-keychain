@@ -177,6 +177,13 @@ public class CanonicalizedPublicKeyRing extends CanonicalizedKeyRing {
             return new UncachedKeyRing(cardSecRing);
         }
 
+        Set<Long> requestedKeyIds = new HashSet<>();
+        if (subKeyFingerprints != null) {
+            for (byte[] subKeyFingerprint : subKeyFingerprints) {
+                requestedKeyIds.add(KeyFormattingUtils.convertFingerprintToKeyId(subKeyFingerprint));
+            }
+        }
+
         // Build a stripped dummy ring first, then preserve existing usable secret keys and
         // add the new token's divert-to-card keys for subkeys not already present.
         PGPSecretKeyRing newRing = PGPSecretKeyRing.constructDummyFromPublic(getRing());
@@ -188,7 +195,8 @@ public class CanonicalizedPublicKeyRing extends CanonicalizedKeyRing {
                 }
                 CanonicalizedSecretKey.SecretKeyType secretKeyType =
                         existingKey.getSecretKeyTypeSuperExpensive();
-                if (secretKeyType == CanonicalizedSecretKey.SecretKeyType.DIVERT_TO_CARD) {
+                if (secretKeyType == CanonicalizedSecretKey.SecretKeyType.DIVERT_TO_CARD
+                        && !requestedKeyIds.contains(existingKey.getKeyId())) {
                     PGPSecretKey secretKey = existingKey.getUncached().getSecretKeyExternal();
                     newRing = PGPSecretKeyRing.insertSecretKey(newRing, secretKey);
                     preservedKeyIds.add(existingKey.getKeyId());
@@ -211,8 +219,7 @@ public class CanonicalizedPublicKeyRing extends CanonicalizedKeyRing {
             for (byte[] subKeyFingerprint : subKeyFingerprints) {
                 long subKeyId = KeyFormattingUtils.convertFingerprintToKeyId(subKeyFingerprint);
                 PGPSecretKey key = cardSecRing.getSecretKey(subKeyId);
-                if (key != null && Arrays.equals(subKeyFingerprint, key.getPublicKey().getFingerprint())
-                        && !preservedKeyIds.contains(subKeyId)) {
+                if (key != null && Arrays.equals(subKeyFingerprint, key.getPublicKey().getFingerprint())) {
                     newRing = PGPSecretKeyRing.insertSecretKey(newRing, key);
                 }
             }

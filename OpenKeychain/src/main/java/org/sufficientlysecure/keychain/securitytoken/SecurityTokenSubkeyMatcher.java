@@ -47,6 +47,10 @@ public final class SecurityTokenSubkeyMatcher {
             throw new IOException("Token key " + Long.toHexString(tokenSubKeyId)
                     + " does not belong to master key " + Long.toHexString(masterKeyId));
         }
+        if (requiredSubKeyId == masterKeyId && tokenSubKeyId != requiredSubKeyId) {
+            throw new IOException("Master key operation requires token key "
+                    + Long.toHexString(requiredSubKeyId));
+        }
 
         SecretKeyType tokenSecretKeyType;
         try {
@@ -81,6 +85,9 @@ public final class SecurityTokenSubkeyMatcher {
         }
         if (tokenKey.isExpired() || tokenKey.isRevoked()) {
             throw new IOException("Token key is expired or revoked");
+        }
+        if (!tokenKey.isValid() || !tokenKey.isSecure()) {
+            throw new IOException("Token key is not valid or not secure");
         }
 
         boolean allowedForUsage;

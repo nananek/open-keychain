@@ -138,6 +138,10 @@ public class AuthenticationOperation extends BaseOperation<AuthenticationParcel>
         }
 
         CanonicalizedSecretKey authKey = authKeyRing.getSecretKey(authSubKeyId);
+        if (authKey == null) {
+            log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
+            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
+        }
 
         // Make sure the client is allowed to access this key
         Collection<Long> allowedAuthenticationKeyIds = data.getAllowedAuthenticationKeyIds();
