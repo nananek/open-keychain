@@ -41,6 +41,9 @@ public abstract class RsaKeyFormat extends KeyFormat {
         return new AutoValue_RsaKeyFormat(modulusLength, exponentLength, from);
     }
 
+    public static RsaKeyFormat getInstanceDefault2048BitFormat() {
+        return getInstance(2048, 4, RsaImportFormat.CRT_WITH_MODULUS);
+    }
 
     public static KeyFormat getInstanceFromBytes(byte[] bytes) {
         if (bytes.length < 6) {
