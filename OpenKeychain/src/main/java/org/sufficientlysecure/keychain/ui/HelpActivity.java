@@ -35,11 +35,7 @@ public class HelpActivity extends BaseActivity {
     public static final String EXTRA_SELECTED_TAB = "selected_tab";
 
     public static final int TAB_START = 0;
-    public static final int TAB_CONFIRM = 1;
     public static final int TAB_FAQ = 2;
-    public static final int TAB_CHANGELOG = 4;
-    public static final int TAB_LICENSES = 5;
-    public static final int TAB_ABOUT = 6;
 
     private PagerTabStripAdapter mTabsAdapter;
 

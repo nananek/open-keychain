@@ -22,7 +22,6 @@ import org.bouncycastle.bcpg.SignatureSubpacketTags;
 import org.bouncycastle.bcpg.sig.Exportable;
 import org.bouncycastle.bcpg.sig.NotationData;
 import org.bouncycastle.bcpg.sig.Revocable;
-import org.bouncycastle.bcpg.sig.RevocationReason;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPObjectFactory;
 import org.bouncycastle.openpgp.PGPPublicKey;
@@ -120,24 +119,6 @@ public class WrappedSignature {
         return mSig.getHashedSubPackets().isPrimaryUserID();
     }
 
-    public String getRevocationReason() throws PgpGeneralException {
-        if(!isRevocation()) {
-            throw new PgpGeneralException("Not a revocation signature.");
-        }
-        if (mSig.getHashedSubPackets() == null) {
-            return null;
-        }
-        SignatureSubpacket p = mSig.getHashedSubPackets().getSubpacket(
-                SignatureSubpacketTags.REVOCATION_REASON);
-        if (p == null) {
-            return null;
-        }
-        // For some reason, this is missing in SignatureSubpacketInputStream:146
-        if (!(p instanceof RevocationReason)) {
-            p = new RevocationReason(false, false, p.getData());
-        }
-        return ((RevocationReason) p).getRevocationDescription();
-    }
 
     public void init(CanonicalizedPublicKey key) throws PgpGeneralException {
         init(key.getPublicKey());

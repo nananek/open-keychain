@@ -56,8 +56,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.net.Uri;
 import android.os.Build.VERSION;
 import android.os.Build.VERSION_CODES;
 import android.os.Handler;
@@ -65,7 +63,6 @@ import android.os.Message;
 import android.os.Messenger;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.FragmentActivity;
-import android.text.TextUtils;
 
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.dialog.SupportInstallDialogFragment;
@@ -76,7 +73,6 @@ import org.sufficientlysecure.keychain.util.ParcelableProxy;
 import org.sufficientlysecure.keychain.util.Preferences;
 import timber.log.Timber;
 
-import java.util.List;
 
 
 /**
@@ -93,15 +89,7 @@ public class OrbotHelper {
         void onCancel();
     }
 
-    private final static int REQUEST_CODE_STATUS = 100;
-
     public final static String ORBOT_PACKAGE_NAME = "org.torproject.android";
-    public final static String ORBOT_MARKET_URI = "market://details?id=" + ORBOT_PACKAGE_NAME;
-    public final static String ORBOT_FDROID_URI = "https://f-droid.org/repository/browse/?fdid="
-            + ORBOT_PACKAGE_NAME;
-    public final static String ORBOT_PLAY_URI = "https://play.google.com/store/apps/details?id="
-            + ORBOT_PACKAGE_NAME;
-
     /**
      * A request to Orbot to transparently start Tor services
      */
@@ -147,8 +135,6 @@ public class OrbotHelper {
      */
     public final static int START_TOR_RESULT = 0x9234;
 
-    private final static String FDROID_PACKAGE_NAME = "org.fdroid.fdroid";
-    private final static String PLAY_PACKAGE_NAME = "com.android.vending";
 
     private OrbotHelper() {
         // only static utility methods, do not instantiate
@@ -261,30 +247,6 @@ public class OrbotHelper {
         return intent;
     }
 
-    public static Intent getOrbotInstallIntent(Context context) {
-        final Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setData(Uri.parse(ORBOT_MARKET_URI));
-
-        PackageManager pm = context.getPackageManager();
-        List<ResolveInfo> resInfos = pm.queryIntentActivities(intent, 0);
-
-        String foundPackageName = null;
-        for (ResolveInfo r : resInfos) {
-            Timber.i("market: " + r.activityInfo.packageName);
-            if (TextUtils.equals(r.activityInfo.packageName, FDROID_PACKAGE_NAME)
-                    || TextUtils.equals(r.activityInfo.packageName, PLAY_PACKAGE_NAME)) {
-                foundPackageName = r.activityInfo.packageName;
-                break;
-            }
-        }
-
-        if (foundPackageName == null) {
-            intent.setData(Uri.parse(ORBOT_FDROID_URI));
-        } else {
-            intent.setPackage(foundPackageName);
-        }
-        return intent;
-    }
 
     /**
      * hack to get around the fact that PreferenceActivity still supports only android.app.DialogFragment

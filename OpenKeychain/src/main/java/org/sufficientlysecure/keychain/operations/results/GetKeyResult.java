@@ -23,15 +23,7 @@ import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 
 public class GetKeyResult extends InputPendingResult {
 
-    public int mNonPgpPartsCount;
 
-    public int getNonPgpPartsCount() {
-        return mNonPgpPartsCount;
-    }
-
-    public void setNonPgpPartsCount(int nonPgpPartsCount) {
-        mNonPgpPartsCount = nonPgpPartsCount;
-    }
 
     public GetKeyResult(int result, OperationLog log) {
         super(result, log);
@@ -43,7 +35,6 @@ public class GetKeyResult extends InputPendingResult {
     }
 
     public static final int RESULT_ERROR_NO_VALID_KEYS = RESULT_ERROR + (1 << 4);
-    public static final int RESULT_ERROR_NO_PGP_PARTS = RESULT_ERROR + (2 << 4);
     public static final int RESULT_ERROR_QUERY_TOO_SHORT = RESULT_ERROR + (3 << 4);
     public static final int RESULT_ERROR_TOO_MANY_RESPONSES = RESULT_ERROR + (4 << 4);
     public static final int RESULT_ERROR_TOO_SHORT_OR_TOO_MANY_RESPONSES = RESULT_ERROR + (5 << 4);

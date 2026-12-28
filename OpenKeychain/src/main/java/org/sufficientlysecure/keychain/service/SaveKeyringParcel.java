@@ -171,9 +171,6 @@ public abstract class SaveKeyringParcel implements Parcelable {
             revokeSubKeys.add(masterKeyId);
         }
 
-        public void removeRevokeSubkey(long keyId) {
-            revokeSubKeys.remove(keyId);
-        }
 
         public void addRevokeUserId(String userId) {
             revokeUserIds.add(userId);
@@ -192,9 +189,6 @@ public abstract class SaveKeyringParcel implements Parcelable {
             changeSubKeys.add(newChange);
         }
 
-        public void removeSubkeyChange(SubkeyChange change) {
-            changeSubKeys.remove(change);
-        }
 
         public SubkeyChange getSubkeyChange(long keyId) {
             if (changeSubKeys == null) {

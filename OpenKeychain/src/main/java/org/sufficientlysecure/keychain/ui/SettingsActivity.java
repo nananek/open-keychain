@@ -54,7 +54,6 @@ public class SettingsActivity extends AppCompatPreferenceActivity {
 
     public static final int REQUEST_CODE_KEYSERVER_PREF = 0x00007005;
     public static final int REQUEST_CODE_SMARTPGP_AUTHORITIES_PREF = 0x00007006;
-    private static final int REQUEST_PERMISSION_READ_CONTACTS = 13;
 
     private static Preferences sPreferences;
     private ThemeChanger mThemeChanger;

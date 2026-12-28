@@ -2,8 +2,6 @@ package org.sufficientlysecure.keychain.securitytoken;
 
 import com.google.auto.value.AutoValue;
 import org.bouncycastle.crypto.Digest;
-import org.bouncycastle.crypto.digests.SHA256Digest;
-import org.bouncycastle.crypto.digests.SHA512Digest;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

@@ -46,7 +46,6 @@ import android.graphics.Point;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Build.VERSION_CODES;
-import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.widget.Toast;
@@ -357,16 +356,6 @@ public class FileHelper {
 
     }
 
-    /** Checks if external storage is mounted if file is located on external storage. */
-    public static boolean isStorageMounted(String file) {
-        if (file.startsWith(Environment.getExternalStorageDirectory().getAbsolutePath())) {
-            if (!Environment.getExternalStorageState().equals(Environment.MEDIA_MOUNTED)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     /** A replacement for ContentResolver.openInputStream() that does not allow
      * the usage of "file" Uris that point to private files owned by the

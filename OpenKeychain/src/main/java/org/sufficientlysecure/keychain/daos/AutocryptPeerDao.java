@@ -55,10 +55,6 @@ public class AutocryptPeerDao extends AbstractDao {
                 Collections.singleton(autocryptId)).executeAsOneOrNull();
     }
 
-    private List<Autocrypt_peers> getAutocryptPeers(String packageName, String... autocryptId) {
-        return autocryptPeersQueries.selectByIdentifiers(packageName, Arrays.asList(autocryptId))
-                .executeAsList();
-    }
 
     public List<AutocryptKeyStatus> getAutocryptKeyStatus(String packageName,
             String[] autocryptIds) {

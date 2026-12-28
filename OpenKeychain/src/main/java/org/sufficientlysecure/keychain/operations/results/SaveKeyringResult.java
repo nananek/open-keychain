@@ -19,7 +19,6 @@ package org.sufficientlysecure.keychain.operations.results;
 
 import android.os.Parcel;
 
-import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedKeyRing;
 
 public class SaveKeyringResult extends OperationResult {

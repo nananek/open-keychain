@@ -83,9 +83,6 @@ class Block {
         System.arraycopy(checksum, 0, blockData, lengthWithoutChecksum, checksumLength);
     }
 
-    public byte getNad() {
-        return blockData[OFFSET_NAD];
-    }
 
     public byte getPcb() {
         return blockData[OFFSET_PCB];
@@ -99,9 +96,6 @@ class Block {
         return Arrays.copyOfRange(blockData, blockData.length - checksumType.getLength(), blockData.length);
     }
 
-    public BlockChecksumAlgorithm getChecksumType() {
-        return checksumType;
-    }
 
     public byte[] getApdu() {
         return Arrays.copyOfRange(blockData, OFFSET_DATA, blockData.length - checksumType.getLength());

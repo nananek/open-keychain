@@ -27,9 +27,6 @@ public class FormattingUtils {
         return (int) ((dp * context.getResources().getDisplayMetrics().density) + 0.5f);
     }
 
-    public static int pxToDp(Context context, int px) {
-        return (int) ((px / context.getResources().getDisplayMetrics().density) + 0.5f);
-    }
 
     public static int getColorFromAttr(Context context, int attr) {
         TypedValue typedValue = new TypedValue();

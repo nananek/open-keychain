@@ -20,8 +20,6 @@ package org.sufficientlysecure.keychain.pgp;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.openpgp.PGPSecretKey;
 
-import java.io.IOException;
-import java.io.OutputStream;
 
 public class UncachedSecretKey extends UncachedPublicKey {
 
@@ -43,8 +41,5 @@ public class UncachedSecretKey extends UncachedPublicKey {
         return mSecretKey;
     }
 
-    public void encodeSecretKey(OutputStream os) throws IOException {
-        mSecretKey.encode(os);
-    }
 
 }

@@ -17,7 +17,6 @@
 
 package org.sufficientlysecure.keychain.securitytoken;
 
-import androidx.annotation.RestrictTo;
 
 import com.google.auto.value.AutoValue;
 
@@ -44,10 +43,6 @@ public abstract class RsaKeyFormat extends KeyFormat {
 
     public static RsaKeyFormat getInstanceDefault2048BitFormat() {
         return getInstance(2048, 4, RsaImportFormat.CRT_WITH_MODULUS);
-    }
-
-    public RsaKeyFormat withModulus(int modulus) {
-        return RsaKeyFormat.getInstance(modulus, exponentLength(), rsaImportFormat());
     }
 
     public static KeyFormat getInstanceFromBytes(byte[] bytes) {

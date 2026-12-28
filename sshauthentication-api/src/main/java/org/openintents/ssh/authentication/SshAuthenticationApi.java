@@ -17,11 +17,9 @@
 
 package org.openintents.ssh.authentication;
 
-import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.Intent;
 import android.os.AsyncTask;
-import android.os.Build;
 import android.util.Log;
 
 public class SshAuthenticationApi {
@@ -175,17 +173,12 @@ public class SshAuthenticationApi {
 
     }
 
-    @TargetApi(Build.VERSION_CODES.HONEYCOMB)
     public void executeApiAsync(Intent data, ISshAgentCallback callback) {
         SshAgentAsyncTask task = new SshAgentAsyncTask(data, callback);
 
         // don't serialize async tasks, always execute them in parallel
         // http://commonsware.com/blog/2012/04/20/asynctask-threading-regression-confirmed.html
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) {
-            task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
-        } else {
-            task.execute();
-        }
+        task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
     }
 
     public Intent executeApi(Intent data) {

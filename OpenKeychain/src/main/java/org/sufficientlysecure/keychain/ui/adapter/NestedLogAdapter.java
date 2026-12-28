@@ -25,7 +25,6 @@ import android.content.Context;
 import android.graphics.Color;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
-import android.util.Pair;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -40,12 +39,10 @@ import org.sufficientlysecure.keychain.ui.util.FormattingUtils;
 public class NestedLogAdapter extends RecyclerView.Adapter<NestedLogAdapter.LogEntryViewHolder> {
     private static final int ENTRY_TYPE_REGULAR = 0;
     private static final int ENTRY_TYPE_SUBLOG = 1;
-    private static final int LOG_ENTRY_ITEM_INDENT = 2;
-
 
     private final int mIndentFactor;
     private LogActionListener mListener;
-    private List<Pair<OperationResult.LogEntryParcel, Integer>> mLogEntries;
+    private List<OperationResult.LogEntryParcel> mLogEntries;
 
     public NestedLogAdapter(Context context) {
         super();
@@ -64,24 +61,7 @@ public class NestedLogAdapter extends RecyclerView.Adapter<NestedLogAdapter.LogE
     }
 
     public void setLog(OperationResult.OperationLog log) {
-        List<OperationResult.LogEntryParcel> list = log.toList();
-
-        if (mLogEntries != null) {
-            mLogEntries.clear();
-        } else {
-            mLogEntries = new ArrayList<>(list.size());
-        }
-
-        int lastSection = 0;
-        for (int i = 0; i < list.size(); i++) {
-            OperationResult.LogEntryParcel parcel = list.get(i);
-            if(parcel.mIndent < LOG_ENTRY_ITEM_INDENT) {
-                lastSection = i;
-            }
-
-            mLogEntries.add(new Pair<>(parcel, lastSection));
-        }
-
+        mLogEntries = new ArrayList<>(log.toList());
         notifyDataSetChanged();
     }
 
@@ -97,13 +77,7 @@ public class NestedLogAdapter extends RecyclerView.Adapter<NestedLogAdapter.LogE
     }
 
     public OperationResult.LogEntryParcel getItem(int position) {
-        return mLogEntries != null ?
-                mLogEntries.get(position).first : null;
-    }
-
-    public int getFirstSectionPosition(int position) {
-        return mLogEntries != null ?
-                mLogEntries.get(position).second : 0;
+        return mLogEntries != null ? mLogEntries.get(position) : null;
     }
 
     @Override
@@ -112,9 +86,6 @@ public class NestedLogAdapter extends RecyclerView.Adapter<NestedLogAdapter.LogE
                 ENTRY_TYPE_SUBLOG : ENTRY_TYPE_REGULAR;
     }
 
-    public boolean isSection(int position) {
-        return mLogEntries != null && mLogEntries.get(position).second == position;
-    }
 
     @Override
     public LogEntryViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {

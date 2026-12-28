@@ -105,20 +105,17 @@ public final class Constants {
     public static final class NotificationIds {
         public static final int PASSPHRASE_CACHE = 1;
         public static final int KEYSERVER_SYNC_FAIL_ORBOT = 2;
-        public static final int KEYSERVER_SYNC = 3;
     }
 
     public static final class Pref {
         public static final String PASSPHRASE_CACHE_SUBS = "passphraseCacheSubs";
         public static final String PASSPHRASE_CACHE_LAST_TTL = "passphraseCacheLastTtl";
-        public static final String LANGUAGE = "language";
         public static final String KEY_SERVERS = "keyServers";
         public static final String PREF_VERSION = "keyServersDefaultVersion";
         // false if first time wizard has been finished
         public static final String FIRST_TIME_WIZARD = "firstTime";
         // false if app has been started at least once (also from background etc)
         public static final String FIRST_TIME_APP = "firstTimeApp";
-        public static final String CACHED_CONSOLIDATE = "cachedConsolidate";
         public static final String SEARCH_KEYSERVER = "search_keyserver_pref";
         public static final String SEARCH_WEB_KEY_DIRECTORY = "search_wkd_pref";
         public static final String USE_NUMKEYPAD_FOR_SECURITY_TOKEN_PIN = "useNumKeypadForYubikeyPin";
