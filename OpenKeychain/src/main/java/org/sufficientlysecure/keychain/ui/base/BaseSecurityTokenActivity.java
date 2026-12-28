@@ -40,6 +40,7 @@ import org.sufficientlysecure.keychain.securitytoken.NfcTransport;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenConnection;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenInfo.TokenType;
+import org.sufficientlysecure.keychain.securitytoken.TokenKeyStore;
 import org.sufficientlysecure.keychain.securitytoken.TokenPinResolver;
 import org.sufficientlysecure.keychain.securitytoken.Transport;
 import org.sufficientlysecure.keychain.securitytoken.UsbConnectionDispatcher;
@@ -225,6 +226,13 @@ public abstract class BaseSecurityTokenActivity extends BaseActivity {
                         throw new IOException("Security token AID unavailable");
                     }
                     tokenAid = rawTokenAid.clone();
+
+                    try {
+                        new TokenKeyStore(getBaseContext()).recordTokenCapabilities(
+                                stConnection.getOpenPgpCapabilities());
+                    } catch (RuntimeException e) {
+                        Timber.w(e, "Failed to record token key mapping");
+                    }
 
                     Passphrase usedPin = null;
                     boolean usedPinFromCache = false;
