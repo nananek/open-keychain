@@ -17,10 +17,6 @@ public class ViewUtil {
         return (int) (dp * Resources.getSystem().getDisplayMetrics().density);
     }
 
-    public static int pxToDp(int px) {
-        return (int) (px / Resources.getSystem().getDisplayMetrics().density);
-    }
-
     public static int getWindowWidth(Context context) {
         if(context.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT){
             return getWindowWidthPortrait(context);

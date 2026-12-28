@@ -20,7 +20,6 @@ package org.sufficientlysecure.keychain.pgp;
 
 
 import java.io.ByteArrayInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.Security;
@@ -283,7 +282,6 @@ public class PgpKeyOperationTest {
 
         // an empty modification should change nothing. this also ensures the keyring
         // is constant through canonicalization.
-        // applyModificationWithChecks(parcel, ring, onlyA, onlyB);
 
         Assert.assertNotNull("key creation failed", ring);
 

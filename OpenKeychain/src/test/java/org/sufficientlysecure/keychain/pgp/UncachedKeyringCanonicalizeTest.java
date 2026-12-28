@@ -331,16 +331,7 @@ public class UncachedKeyringCanonicalizeTest {
         CanonicalizedKeyRing canonicalized = modified.canonicalize(log, 0);
         Assert.assertNotNull("canonicalization with duplicate user id should succeed", canonicalized);
         Assert.assertTrue("log should contain uid_dup event", log.containsType(LogType.MSG_KC_UID_DUP));
-        /* TODO actually test ths, and fix behavior
-        Assert.assertTrue("duplicate user id packets should be gone after canonicalization",
-                KeyringTestingHelper.diffKeyrings(modified.getEncoded(), canonicalized.getEncoded(),
-                        onlyA, onlyB)
-        );
-        Assert.assertEquals("canonicalized keyring should have lost the two duplicate packets",
-                2, onlyA.size());
-        Assert.assertTrue("canonicalized keyring should still contain the user id",
-                canonicalized.getUnorderedUserIds().contains(new UserIDPacket(uidPacket.buf).getID()));
-        */
+        // TODO duplicate user id packets are currently not removed; add packet-level assertions once fixed.
 
     }
 

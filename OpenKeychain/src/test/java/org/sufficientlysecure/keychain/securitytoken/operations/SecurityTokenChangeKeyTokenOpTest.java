@@ -76,24 +76,6 @@ public class SecurityTokenChangeKeyTokenOpTest {
                 ));
         when(securityTokenConnection.getOpenPgpCapabilities()).thenReturn(openPgpCapabilities);
 
-        /*
-        Security.insertProviderAt(new BouncyCastleProvider(), 1);
-        ShadowLog.stream = System.out;
-
-        SaveKeyringParcel.Builder builder = SaveKeyringParcel.buildNewKeyringParcel();
-        builder.addSubkeyAdd(SubkeyAdd.createSubkeyAdd(
-                Algorithm.RSA, 2048, null, KeyFlags.CERTIFY_OTHER | KeyFlags.SIGN_DATA, 0L));
-
-        builder.addUserId("gnuk");
-        builder.setNewUnlock(ChangeUnlockParcel.createUnLockParcelForNewKey(new Passphrase()));
-
-        PgpKeyOperation op = new PgpKeyOperation(null);
-
-        PgpEditKeyResult result = op.createSecretKeyRing(builder.build());
-        Assert.assertTrue("initial test key creation must succeed", result.success());
-        Assert.assertNotNull("initial test key creation must succeed", result.getRing());
-        */
-
         UncachedKeyRing staticRing = readRingFromResource("/test-keys/token-import-rsa.sec");
 
         CanonicalizedSecretKeyRing canRing = (CanonicalizedSecretKeyRing) staticRing.canonicalize(new OperationLog(), 0);

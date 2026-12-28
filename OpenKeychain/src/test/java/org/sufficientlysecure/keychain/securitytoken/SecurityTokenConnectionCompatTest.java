@@ -34,7 +34,8 @@ import static org.mockito.Mockito.mock;
 
 
 @RunWith(KeychainTestRunner.class)
-@Ignore("Only for reference right now")
+// Retained intentionally for reference: issue #2049 compares APDUs sent before and after commit ee8cd38.
+@Ignore("Reference test for the issue #2049 APDU compatibility regression; re-enable when investigating it")
 public class SecurityTokenConnectionCompatTest {
     private byte[] encryptedSessionKey;
     private OpenPgpCommandApduFactory openPgpCommandApduFactory;
