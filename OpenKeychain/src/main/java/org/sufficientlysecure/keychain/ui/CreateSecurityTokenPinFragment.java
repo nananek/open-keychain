@@ -32,6 +32,7 @@ import org.sufficientlysecure.keychain.Constants;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.ui.CreateKeyActivity.FragAction;
 import org.sufficientlysecure.keychain.util.Passphrase;
+import org.sufficientlysecure.keychain.util.PassphraseValidator;
 
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -105,9 +106,7 @@ public class CreateSecurityTokenPinFragment extends Fragment {
     }
 
     private static boolean areEditTextsEqual(EditText editText1, EditText editText2) {
-        Passphrase p1 = new Passphrase(editText1);
-        Passphrase p2 = new Passphrase(editText2);
-        return (p1.equals(p2));
+        return PassphraseValidator.matches(editText1.getText(), editText2.getText());
     }
 
     @Override

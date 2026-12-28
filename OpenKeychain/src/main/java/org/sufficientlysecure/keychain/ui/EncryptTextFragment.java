@@ -52,6 +52,7 @@ import org.sufficientlysecure.keychain.ui.util.Notify;
 import org.sufficientlysecure.keychain.ui.util.Notify.ActionListener;
 import org.sufficientlysecure.keychain.ui.util.Notify.Style;
 import org.sufficientlysecure.keychain.util.Passphrase;
+import org.sufficientlysecure.keychain.util.PassphraseValidator;
 import org.sufficientlysecure.keychain.util.Preferences;
 
 public class EncryptTextFragment
@@ -304,12 +305,13 @@ public class EncryptTextFragment
             }
         } else {
             Passphrase passphrase = modeFragment.getSymmetricPassphrase();
-            if (passphrase == null) {
+            PassphraseValidator.Result result = PassphraseValidator.validateSymmetricPassphrase(passphrase);
+            if (result == PassphraseValidator.Result.MISMATCH) {
                 Notify.create(getActivity(), R.string.passphrases_do_not_match, Notify.Style.ERROR)
                         .show(this);
                 return null;
             }
-            if (passphrase.isEmpty()) {
+            if (result == PassphraseValidator.Result.EMPTY) {
                 Notify.create(getActivity(), R.string.passphrase_must_not_be_empty, Notify.Style.ERROR)
                         .show(this);
                 return null;

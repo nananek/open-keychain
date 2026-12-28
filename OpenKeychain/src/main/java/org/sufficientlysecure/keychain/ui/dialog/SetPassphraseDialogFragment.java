@@ -43,6 +43,7 @@ import android.widget.Toast;
 
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.util.Passphrase;
+import org.sufficientlysecure.keychain.util.PassphraseValidator;
 import timber.log.Timber;
 
 
@@ -119,7 +120,9 @@ public class SetPassphraseDialogFragment extends DialogFragment implements OnEdi
                 } else {
                     passphrase1 = new Passphrase(mPassphraseEditText);
                     Passphrase passphrase2 = new Passphrase(mPassphraseAgainEditText);
-                    if (!passphrase1.equals(passphrase2)) {
+                    PassphraseValidator.Result result = PassphraseValidator.validateRepeated(
+                            passphrase1.getCharArray(), passphrase2.getCharArray());
+                    if (result == PassphraseValidator.Result.MISMATCH) {
                         Toast.makeText(
                                 activity,
                                 getString(R.string.error_message,
@@ -129,7 +132,7 @@ public class SetPassphraseDialogFragment extends DialogFragment implements OnEdi
                         return;
                     }
 
-                    if (passphrase1.isEmpty()) {
+                    if (result == PassphraseValidator.Result.EMPTY) {
                         Toast.makeText(
                                 activity,
                                 getString(R.string.error_message,
