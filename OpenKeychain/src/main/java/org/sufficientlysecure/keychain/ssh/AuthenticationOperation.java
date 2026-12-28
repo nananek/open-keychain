@@ -156,6 +156,13 @@ public class AuthenticationOperation extends BaseOperation<AuthenticationParcel>
             return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
         }
 
+        // Keep the runtime gate aligned with validKeys: reject future binding signatures and
+        // insecure keys, not just revoked/expired ones.
+        if (!authKeyRing.isSecure() || !authKey.isValid() || !authKey.isSecure()) {
+            log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);
+            return new AuthenticationResult(AuthenticationResult.RESULT_ERROR, log);
+        }
+
         // Make sure the selected key is allowed to authenticate
         if (!authKey.canAuthenticate()) {
             log.add(LogType.MSG_AUTH_ERROR_KEY_AUTH, indent);

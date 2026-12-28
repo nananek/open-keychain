@@ -94,7 +94,11 @@ public class KeychainDatabase {
                                     }
                                 }).build());
         AndroidSqliteDriver driver = new AndroidSqliteDriver(supportSQLiteOpenHelper);
-        sqldelightDatabase = Database.Companion.invoke(driver,
+        sqldelightDatabase = createSqlDelightDatabase(driver);
+    }
+
+    private static Database createSqlDelightDatabase(AndroidSqliteDriver driver) {
+        return Database.Companion.invoke(driver,
                 new Autocrypt_peers.Adapter(CustomColumnAdapters.DATE_ADAPTER,
                         CustomColumnAdapters.DATE_ADAPTER,
                         CustomColumnAdapters.DATE_ADAPTER,
@@ -149,63 +153,20 @@ public class KeychainDatabase {
     }
 
     private static void recreateDatabaseViews(SupportSQLiteDatabase db) {
-        // for some reason those aren't created as part of the schema. so we do it here.
-        db.execSQL("DROP VIEW IF EXISTS unifiedKeyView");
-        db.execSQL(
-                """
-                        CREATE VIEW unifiedKeyView AS
-                            SELECT keys.master_key_id, keys.fingerprint, MIN(user_packets.rank), user_packets.user_id, user_packets.name, user_packets.email, user_packets.comment, keys.creation, keys.expiry, keys.is_revoked, keys.is_secure, keys.can_certify, certs.verified,
-                                (EXISTS (SELECT * FROM user_packets AS dups WHERE dups.master_key_id != keys.master_key_id AND dups.rank = 0 AND dups.name = user_packets.name COLLATE NOCASE AND dups.email = user_packets.email COLLATE NOCASE )) AS has_duplicate,
-                                (EXISTS (SELECT * FROM keys AS k WHERE k.master_key_id = keys.master_key_id AND k.has_secret != 0)) AS has_any_secret,
-                                (EXISTS (SELECT * FROM keys AS k WHERE k.master_key_id = keys.master_key_id AND k.can_encrypt != 0)) AS has_encrypt_key,
-                                (EXISTS (SELECT * FROM keys AS k WHERE k.master_key_id = keys.master_key_id AND k.can_sign != 0)) AS has_sign_key,
-                                (EXISTS (SELECT * FROM keys AS k WHERE k.master_key_id = keys.master_key_id AND k.can_authenticate != 0)) AS has_auth_key,
-                                GROUP_CONCAT(DISTINCT aTI.package_name) AS autocrypt_package_names_csv,
-                                GROUP_CONCAT(user_packets.user_id, '|||') AS user_id_list
-                            FROM keys
-                                 INNER JOIN user_packets ON ( keys.master_key_id = user_packets.master_key_id AND user_packets.type IS NULL AND (user_packets.rank = 0 OR user_packets.is_revoked = 0))
-                                 LEFT JOIN certs ON ( keys.master_key_id = certs.master_key_id AND certs.verified = 1 )
-                                 LEFT JOIN autocrypt_peers AS aTI ON ( aTI.master_key_id = keys.master_key_id )
-                            WHERE keys.rank = 0
-                            GROUP BY keys.master_key_id;""");
-        db.execSQL("DROP VIEW IF EXISTS validKeys");
-        db.execSQL("""
-                        CREATE VIEW validKeys AS
-                            SELECT master_key_id, rank, key_id, key_size, key_curve_oid, algorithm, fingerprint, can_certify, can_sign, can_encrypt, can_authenticate, is_revoked, has_secret, is_secure, creation, expiry
-                                FROM keys
-                                WHERE is_revoked = 0 AND is_secure = 1 AND (expiry IS NULL OR expiry >= strftime('%s', 'now')) AND validFrom <= strftime('%s', 'now');
-                """);
+        // View definitions live in the SQLDelight .sq files and are executed through the
+        // generated view statements below, keeping the runtime schema and query types in sync.
         db.execSQL("DROP VIEW IF EXISTS uidStatus");
-        db.execSQL("""
-                        CREATE VIEW uidStatus AS
-                            SELECT user_packets.email, MIN(certs.verified) AS key_status_int, user_packets.user_id, user_packets.master_key_id, COUNT(DISTINCT user_packets.master_key_id) AS candidates
-                            FROM user_packets
-                                JOIN validMasterKeys USING (master_key_id)
-                                LEFT JOIN certs ON (certs.master_key_id = user_packets.master_key_id AND certs.rank = user_packets.rank AND certs.verified > 0)
-                            WHERE user_packets.email IS NOT NULL
-                            GROUP BY user_packets.email;
-                """);
         db.execSQL("DROP VIEW IF EXISTS validMasterKeys");
-        db.execSQL("""
-                        CREATE VIEW validMasterKeys AS
-                        SELECT *
-                                FROM validKeys
-                        WHERE rank = 0;
-                """);
+        db.execSQL("DROP VIEW IF EXISTS unifiedKeyView");
+        db.execSQL("DROP VIEW IF EXISTS validKeys");
         db.execSQL("DROP VIEW IF EXISTS autocryptKeyStatus");
-        db.execSQL("""
-                        CREATE VIEW autocryptKeyStatus AS
-                            SELECT autocryptPeer.*,
-                                    (CASE WHEN ac_key.expiry IS NULL THEN 0 WHEN ac_key.expiry > strftime('%s', 'now') THEN 0 ELSE 1 END) AS key_is_expired_int,
-                                    (CASE WHEN gossip_key.expiry IS NULL THEN 0 WHEN gossip_key.expiry > strftime('%s', 'now') THEN 0 ELSE 1 END) AS gossip_key_is_expired_int,
-                                    ac_key.is_revoked AS key_is_revoked,
-                                    gossip_key.is_revoked AS gossip_key_is_revoked,
-                                    EXISTS (SELECT * FROM certs WHERE certs.master_key_id = autocryptPeer.master_key_id AND verified = 1) AS key_is_verified,
-                                    EXISTS (SELECT * FROM certs WHERE certs.master_key_id = autocryptPeer.gossip_master_key_id AND verified = 1) AS gossip_key_is_verified
-                                FROM autocrypt_peers AS autocryptPeer
-                                    LEFT JOIN keys AS ac_key ON (ac_key.master_key_id = autocryptPeer.master_key_id AND ac_key.rank = 0)
-                                    LEFT JOIN keys AS gossip_key ON (gossip_key.master_key_id = gossip_master_key_id AND gossip_key.rank = 0);
-                """);
+
+        Database database = createSqlDelightDatabase(new AndroidSqliteDriver(db));
+        database.getKeysQueries().validKeysView();
+        database.getKeysQueries().validMasterKeysView();
+        database.getKeysQueries().unifiedKeyView();
+        database.getUserPacketsQueries().uidStatus();
+        database.getAutocryptPeersQueries().autocryptKeyStatus();
     }
 
     private void onDowngrade() {
