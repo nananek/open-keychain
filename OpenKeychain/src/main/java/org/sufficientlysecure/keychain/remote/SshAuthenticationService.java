@@ -23,7 +23,6 @@ import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 
 import android.app.PendingIntent;
@@ -181,11 +180,7 @@ public class SshAuthenticationService extends Service {
 
         authData.setHashAlgorithm(hashAlgorithmTag);
 
-        CryptoInputParcel inputParcel = CryptoInputParcelCacheService.getCryptoInputParcel(this, data);
-        if (inputParcel == null) {
-            // fresh request, assign UUID
-            inputParcel = CryptoInputParcel.createCryptoInputParcel(new Date());
-        }
+        CryptoInputParcel inputParcel = CryptoInputHelper.getCryptoInputParcel(this, data, true);
 
         AuthenticationParcel authParcel = AuthenticationParcel
                 .createAuthenticationParcel(authData.build(), challenge);
