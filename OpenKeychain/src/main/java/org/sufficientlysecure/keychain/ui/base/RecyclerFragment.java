@@ -187,9 +187,6 @@ public class RecyclerFragment<A extends RecyclerView.Adapter> extends Fragment {
         super.onDestroy();
     }
 
-    public Handler getHandler() {
-        return handler;
-    }
 
     public void onScrollStateChanged(int state) {
         // empty body

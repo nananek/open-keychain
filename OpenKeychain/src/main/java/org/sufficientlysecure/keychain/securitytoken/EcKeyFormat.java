@@ -45,17 +45,6 @@ public abstract class EcKeyFormat extends KeyFormat {
         return new AutoValue_EcKeyFormat(algorithmId, oid, withPubkey);
     }
 
-    public static EcKeyFormat getInstanceForKeyGeneration(KeyType keyType, ASN1ObjectIdentifier oidAsn1) {
-        if (keyType == KeyType.ENCRYPT) {
-            return getInstance(PublicKeyAlgorithmTags.ECDH, oidAsn1, true);
-        } else { // SIGN, AUTH
-            if (EcObjectIdentifiers.ED25519.equals(oidAsn1)) {
-                return getInstance(PublicKeyAlgorithmTags.EDDSA, oidAsn1, true);
-            } else {
-                return getInstance(PublicKeyAlgorithmTags.ECDSA, oidAsn1, true);
-            }
-        }
-    }
 
     public static EcKeyFormat getInstanceFromBytes(byte[] bytes) {
         if (bytes.length < 2) {

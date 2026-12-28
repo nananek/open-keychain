@@ -175,7 +175,6 @@ public class KeyRepository extends AbstractDao {
     }
 
 
-
     public List<String> getConfirmedUserIds(long masterKeyId) {
         return getDatabase().getUserPacketsQueries()
                 .selectUserIdsByMasterKeyIdAndVerification(masterKeyId,
@@ -230,11 +229,6 @@ public class KeyRepository extends AbstractDao {
         return new String(armoredData);
     }
 
-    public byte[] getSecretKeyRingAsArmoredData(long masterKeyId)
-            throws NotFoundException, IOException {
-        byte[] data = loadSecretKeyRingData(masterKeyId);
-        return getKeyRingAsArmoredData(data);
-    }
 
     public final byte[] loadPublicKeyRingData(long masterKeyId) throws NotFoundException {
         Query<Keyrings_public> keyringsPublicQuery =
@@ -297,14 +291,6 @@ public class KeyRepository extends AbstractDao {
         }
     }
 
-    private long[] getLongListAsArray(List<Long> longList) {
-        long[] longs = new long[longList.size()];
-        int i = 0;
-        for (Long aLong : longList) {
-            longs[i++] = aLong;
-        }
-        return longs;
-    }
 
     private List<Long> getLongArrayAsList(long[] longList) {
         Long[] longs = new Long[longList.length];

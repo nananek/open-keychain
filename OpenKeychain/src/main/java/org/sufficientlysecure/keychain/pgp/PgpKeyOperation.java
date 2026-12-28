@@ -47,11 +47,6 @@ import org.bouncycastle.bcpg.S2K;
 import org.bouncycastle.bcpg.sig.Features;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.bcpg.sig.RevocationReasonTags;
-import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
-import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator;
-import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters;
-import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters;
-import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters;
 import org.bouncycastle.jce.spec.ElGamalParameterSpec;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPKeyFlags;
@@ -891,7 +886,6 @@ public class PgpKeyOperation {
                 }
 
 
-
                 // This doesn't concern us any further
                 if (!change.getRecertify() && (change.getExpiry() == null && change.getFlags() == null)) {
                     continue;
@@ -1330,21 +1324,6 @@ public class PgpKeyOperation {
         return null;
     }
 
-    /** This method returns true iff the provided keyring has a local direct key signature
-     * with notation data.
-     */
-    private static boolean hasNotationData(PGPSecretKeyRing sKR) {
-        // noinspection unchecked
-        Iterator<PGPSignature> sigs = sKR.getPublicKey().getKeySignatures();
-        while (sigs.hasNext()) {
-            WrappedSignature sig = new WrappedSignature(sigs.next());
-            if (sig.getSignatureType() == PGPSignature.DIRECT_KEY
-                    && sig.isLocal() && !sig.getNotation().isEmpty()) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     private static PGPSecretKeyRing applyNewPassphrase(
             PGPSecretKeyRing sKR,

@@ -81,7 +81,6 @@ public class RemoteSelectIdKeyActivity extends FragmentActivity {
     public static final String EXTRA_PACKAGE_SIGNATURE = "package_signature";
     public static final String EXTRA_USER_ID = "user_id";
     public static final String EXTRA_SHOW_AUTOCRYPT_HINT = "show_autocrypt_hint";
-    public static final String EXTRA_CURRENT_MASTER_KEY_ID = "current_master_key_id";
 
 
     private RemoteSelectIdentityKeyPresenter presenter;

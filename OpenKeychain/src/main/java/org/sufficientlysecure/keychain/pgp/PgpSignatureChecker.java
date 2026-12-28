@@ -298,9 +298,6 @@ class PgpSignatureChecker {
 
     }
 
-    public byte[] getSigningFingerprint() {
-        return signingKey.getFingerprint();
-    }
 
     public OpenPgpSignatureResult getSignatureResult() {
         return signatureResultBuilder.build();

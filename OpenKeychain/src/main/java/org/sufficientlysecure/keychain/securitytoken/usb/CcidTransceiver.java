@@ -56,33 +56,8 @@ public class CcidTransceiver {
      */
     public static final short LEVEL_PARAM_START_SINGLE_CMD_APDU = 0x0000;
 
-    /**
-     * Level Parameter: First APDU in a multi-command APDU.
-     *
-     * "the command APDU begins with this command, and continue in the
-     * next PC_to_RDR_XfrBlock"
-     * -- DWG Smart-Card USB Integrated Circuit(s) Card Devices rev 1.0
-     *    § 6.1.1.3
-     */
-    public static final short LEVEL_PARAM_START_MULTI_CMD_APDU = 0x0001;
 
-    /**
-     * Level Parameter: Final APDU in a multi-command APDU.
-     *
-     * "this abData field continues a command APDU and ends the command APDU"
-     * -- DWG Smart-Card USB Integrated Circuit(s) Card Devices rev 1.0
-     *    § 6.1.1.3
-     */
-    public static final short LEVEL_PARAM_END_MULTI_CMD_APDU = 0x0002;
 
-    /**
-     * Level Parameter: Next command in a multi-command APDU.
-     *
-     * "the abData field continues a command APDU and another block is to follow"
-     * -- DWG Smart-Card USB Integrated Circuit(s) Card Devices rev 1.0
-     *    § 6.1.1.3
-     */
-    public static final short LEVEL_PARAM_CONTINUE_MULTI_CMD_APDU = 0x0003;
 
     /**
      * Level Parameter: Request the device continue sending APDU.

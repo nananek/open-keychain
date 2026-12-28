@@ -32,8 +32,6 @@ import org.sufficientlysecure.keychain.ssh.utils.SshUtils;
 import java.security.NoSuchAlgorithmException;
 
 public class SshPublicKey {
-    private final static String TAG = "SshPublicKey";
-
     private CanonicalizedPublicKey mPublicKey;
 
     public SshPublicKey(CanonicalizedPublicKey publicKey) {

@@ -24,7 +24,6 @@ import android.annotation.TargetApi;
 import android.os.Build.VERSION_CODES;
 import android.view.View;
 
-@TargetApi(VERSION_CODES.ICE_CREAM_SANDWICH)
 /** Simple animation helper for subtle attention seeker stuff.
  *
  * Code borrowed from Cyril Mottier: https://plus.google.com/+CyrilMottier/posts/FABaJhRMCuy

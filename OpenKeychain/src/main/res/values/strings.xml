@@ -378,13 +378,6 @@
 
     <!-- key bit length selections -->
 
-    <!-- elliptic curve names -->
-    <!-- not in for now, see SaveKeyringParcel
-    <string name="key_curve_bp_p256">"Brainpool P-256"</string>
-    <string name="key_curve_bp_p384">"Brainpool P-384"</string>
-    <string name="key_curve_bp_p512">"Brainpool P-512"</string>
-    -->
-
     <!-- compression -->
 
     <!-- Help -->
@@ -707,7 +700,6 @@
     <string name="msg_ip_subkey_flags_xxxx">"Subkey flags: none"</string>
     <string name="msg_ip_success">"Successfully imported public keyring"</string>
     <string name="msg_ip_success_identical">"Keyring contains no new data, nothing to do"</string>
-    <string name="msg_ip_reinsert_secret">"Re-inserting secret key"</string>
     <string name="msg_ip_uid_cert_bad">"Encountered bad certificate!"</string>
     <string name="msg_ip_uid_cert_error">"Error processing certificate!"</string>
     <string name="msg_ip_uid_cert_nonrevoke">"Already have a non-revokable certificate, skipping."</string>
@@ -817,7 +809,6 @@
     <string name="msg_kc_uid_foreign">"Removing foreign user ID certificate by '%s'"</string>
     <string name="msg_kc_uid_revoke_dup">"Removing redundant revocation certificate for user ID '%s'"</string>
     <string name="msg_kc_uid_revoke_old">"Removing outdated revocation certificate for user ID '%s'"</string>
-    <string name="msg_kc_uid_no_cert">"No valid self-certificate found for user ID '%s', removing from ring"</string>
     <string name="msg_kc_uid_remove">"Removing invalid user ID '%s'"</string>
     <string name="msg_kc_uid_dup">"Removing duplicate user ID '%s'. The keyring contained two of them. This may result in missing certificates!"</string>
     <string name="msg_kc_uid_too_many">"Removing user ID '%s'. More than 100 User IDs are not imported!"</string>
@@ -834,16 +825,11 @@
     <string name="msg_kc_uat_foreign">"Removing foreign user attribute certificate by"</string>
     <string name="msg_kc_uat_revoke_dup">"Removing redundant revocation certificate for user attribute"</string>
     <string name="msg_kc_uat_revoke_old">"Removing outdated revocation certificate for user attribute"</string>
-    <string name="msg_kc_uat_no_cert">"No valid self-certificate found for user attribute, removing from ring"</string>
     <string name="msg_kc_uat_remove">"Removing invalid user attribute"</string>
-    <string name="msg_kc_uat_warn_encoding">"User ID does not verify as UTF-8!"</string>
 
     <!-- Keyring merging log entries -->
-    <string name="msg_mg_error_secret_dummy">"New public subkey found, but secret subkey dummy generation is not supported!"</string>
     <string name="msg_mg_error_heterogeneous">"Tried to merge keyrings with differing fingerprints!"</string>
     <string name="msg_mg_error_encode">"Fatal error encoding signature!"</string>
-    <string name="msg_mg_public">"Merging into public keyring %s"</string>
-    <string name="msg_mg_secret">"Merging into secret keyring %s"</string>
     <string name="msg_mg_new_subkey">"Adding new subkey %s"</string>
     <string name="msg_mg_found_new">"Found %s new certificates in keyring"</string>
     <string name="msg_mg_unchanged">"Nothing to merge"</string>
@@ -908,7 +894,6 @@
     <string name="msg_mf_subkey_new_id">"New subkey ID: %s"</string>
     <string name="msg_mf_error_past_expiry">"Expiry date cannot be in the past!"</string>
     <string name="msg_mf_subkey_revoke">"Revoking subkey %s"</string>
-    <string name="msg_mf_subkey_strip">"Stripping subkey %s"</string>
     <string name="msg_mf_keytocard_start">"Moving subkey %s to Security Token"</string>
     <string name="msg_mf_keytocard_finish">"Moved %1$s to Security Token %2$s"</string>
     <string name="msg_mf_success">"Keyring successfully modified"</string>
@@ -924,7 +909,6 @@
 
     <!-- Edit Key (higher level than modify) -->
     <string name="msg_ed">"Performing key operation"</string>
-    <string name="msg_ed_caching_new">"Caching new password"</string>
     <string name="msg_ed_error_no_parcel">"Missing SaveKeyringParcel! (this is a bug, please report)"</string>
     <string name="msg_ed_error_key_not_found">"Key not found!"</string>
     <string name="msg_ed_error_extract_public_upload">"Error extracting public key for upload!"</string>
@@ -942,7 +926,6 @@
 
     <!-- Other messages used in OperationLogs -->
     <string name="msg_ek_error_dummy">"Cannot edit keyring with stripped primary key!"</string>
-    <string name="msg_ek_error_not_found">"Key not found!"</string>
 
     <!-- Messages for DecryptVerify operation -->
     <string name="msg_dc_askip_bad_flags">"Key is not an encryption key, skipping…"</string>
@@ -993,30 +976,19 @@
     <string name="msg_dc_trail_sym">"Encountered trailing, symmetrically encrypted data"</string>
     <string name="msg_dc_trail_unknown">"Encountered trailing data of unknown type"</string>
     <string name="msg_dc_unlocking">"Unlocking secret key"</string>
-    <string name="msg_dc_insecure_encryption_key">"Insecure encryption key was used! This can happen because the key is old, or from an attack."</string>
     <string name="msg_dc_insecure_symmetric_encryption_algo">"Insecure encryption algorithm has been used! This can happen because the application is out of date, or from an attack."</string>
     <string name="msg_dc_insecure_hash_algo">"Insecure hash algorithm has been used! This can happen because the application is out of date, or from an attack."</string>
     <string name="msg_dc_insecure_mdc_missing">"Missing the Modification Detection Code (MDC) packet! This can happen because the encrypting application is out of date, or from a downgrade attack."</string>
     <string name="msg_dc_insecure_key">"Insecure key: Either the bit length of RSA/DSA/ElGamal is too short or the ECC curve/algorithm is considered insecure! This can happen because the application is out of date, or from an attack."</string>
 
     <!-- Messages for VerifySignedLiteralData operation -->
-    <string name="msg_vl">"Starting signature check"</string>
-    <string name="msg_vl_error_no_siglist">"No signature list in signed literal data packet!"</string>
-    <string name="msg_vl_error_wrong_key">"Message not signed with expected key!"</string>
-    <string name="msg_vl_error_no_signature">"Missing signature data!"</string>
-    <string name="msg_vl_error_missing_literal">"No data in signed literal data packet"</string>
-    <string name="msg_vl_clear_signature_check">"Verifying signature data"</string>
-    <string name="msg_vl_error_integrity_check">"Integrity check error!"</string>
-    <string name="msg_vl_ok">"OK"</string>
 
     <!-- Messages for SignEncrypt operation -->
     <string name="msg_se">"Starting sign/encrypt operation"</string>
     <string name="msg_se_input_bytes">"Processing input from byte array"</string>
     <string name="msg_se_input_uri">"Processing input from URI"</string>
-    <string name="msg_se_error_no_input">"No input given!"</string>
     <string name="msg_se_error_input_uri_not_found">"Error opening URI for reading!"</string>
     <string name="msg_se_error_output_uri_not_found">"Error opening URI for writing!"</string>
-    <string name="msg_se_error_too_many_inputs">"More inputs than outputs specified! This is probably a programming error, please report!"</string>
     <string name="msg_se_success">"Sign/encrypt operation successful"</string>
 
     <!-- Messages for PgpSignEncrypt operation -->
@@ -1080,11 +1052,8 @@
     <string name="msg_crt_unlock">"Unlocking primary key"</string>
     <string name="msg_crt_success">"Successfully certified identities"</string>
     <string name="msg_crt_warn_not_found">"Key not found!"</string>
-    <string name="msg_crt_warn_cert_failed">"Certificate generation failed!"</string>
     <string name="msg_crt_warn_save_failed">"Save operation failed!"</string>
-    <string name="msg_crt_warn_upload_failed">"Upload operation failed!"</string>
 
-    <string name="msg_crt_upload_success">"Successfully uploaded key to server"</string>
 
     <plurals name="msg_import">
         <item quantity="one">"Importing key"</item>
@@ -1114,7 +1083,6 @@
     <string name="msg_backup_public">"Creating backup of public key %s"</string>
     <string name="msg_backup_secret">"Creating backup of secret key %s"</string>
     <string name="msg_backup_error_uri_open">"Error opening URI stream!"</string>
-    <string name="msg_backup_error_db">"Database error!"</string>
     <string name="msg_backup_error_io">"Input/output error!"</string>
     <string name="msg_backup_success">"Backup operation successful"</string>
 
@@ -1146,8 +1114,6 @@
         <item quantity="other">"Failed to delete %d keys"</item>
     </plurals>
 
-    <string name="msg_revoke_error_empty">"Nothing to revoke!"</string>
-    <string name="msg_revoke_error_not_found">"Cannot find key to revoke!"</string>
     <string name="msg_revoke_key">"Revoking key %s"</string>
     <string name="msg_revoke_key_fail">"Failed revoking key"</string>
     <string name="msg_revoke_ok">"Successfully revoked key"</string>
@@ -1186,7 +1152,6 @@
     <string name="msg_data_ok">"Data processing successful"</string>
     <string name="msg_data_skip_mime">"Skipping MIME parsing"</string>
 
-    <string name="msg_get_success">"Downloaded successfully!"</string>
     <string name="msg_get_file_not_found">"Input file not found!"</string>
     <string name="msg_get_no_valid_keys">"No valid keys found in file/clipboard!"</string>
     <string name="msg_get_too_many_responses">"Key search query returned too many candidates. Please refine your query!"</string>
@@ -1248,9 +1213,7 @@
 
     <!-- Passphrase wizard -->
     <!-- TODO: rename all the things! -->
-    <!--<string name="enter_passphrase_twice">Enter password twice</string>-->
     <string name="enter_passphrase">Enter password</string>
-    <!--<string name="nfc_text">Please place a NFC tag near your device</string>-->
     <string name="security_token_create">"Hold Security Token against the back of your device."</string>
     <string name="security_token_error">"Error: %s"</string>
     <plurals name="security_token_error_pin">
@@ -1515,8 +1478,6 @@
     <string name="msg_ret_ks_ok">"Key found"</string>
     <string name="msg_ret_ks_start">"Looking for key on keyservers…"</string>
     <string name="msg_ret_local_search">"Searching for key: %s"</string>
-    <string name="msg_ret_local_fp_match">"Local key's fingerprint matches"</string>
-    <string name="msg_ret_local_fp_mismatch">"Local key's fingerprint doesn't match!"</string>
     <string name="msg_ret_local_not_found">"Key not found"</string>
     <string name="msg_ret_local_none_found">"No matching key found"</string>
     <string name="msg_ret_local_ok">"Key found"</string>

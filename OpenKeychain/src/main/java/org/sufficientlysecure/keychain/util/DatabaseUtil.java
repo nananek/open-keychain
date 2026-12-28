@@ -18,11 +18,8 @@
 package org.sufficientlysecure.keychain.util;
 
 
-import androidx.sqlite.db.SupportSQLiteDatabase;
-import android.database.Cursor;
 import android.text.TextUtils;
 
-import timber.log.Timber;
 
 
 /**
@@ -57,27 +54,4 @@ public class DatabaseUtil {
         return result;
     }
 
-    public static void explainQuery(SupportSQLiteDatabase db, String sql) {
-        Cursor explainCursor = db.query("EXPLAIN QUERY PLAN " + sql, new String[0]);
-
-        // this is a debugging feature, we can be a little careless
-        explainCursor.moveToFirst();
-
-        StringBuilder line = new StringBuilder();
-        for (int i = 0; i < explainCursor.getColumnCount(); i++) {
-            line.append(explainCursor.getColumnName(i)).append(", ");
-        }
-        Timber.d(line.toString());
-
-        while (!explainCursor.isAfterLast()) {
-            line = new StringBuilder();
-            for (int i = 0; i < explainCursor.getColumnCount(); i++) {
-                line.append(explainCursor.getString(i)).append(", ");
-            }
-            Timber.d(line.toString());
-            explainCursor.moveToNext();
-        }
-
-        explainCursor.close();
-    }
 }

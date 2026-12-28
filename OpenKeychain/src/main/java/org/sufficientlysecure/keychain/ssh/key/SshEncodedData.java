@@ -56,9 +56,6 @@ public class SshEncodedData {
         mData.write(uInt);
     }
 
-    public void putByte(byte octet) {
-        mData.write(octet);
-    }
 
     public void putBoolean(boolean flag) {
         if (flag) {

@@ -22,7 +22,6 @@ import java.net.Proxy;
 import java.net.URL;
 import java.util.concurrent.TimeUnit;
 
-import okhttp3.CertificatePinner;
 import okhttp3.OkHttpClient;
 
 public class OkHttpClientFactory {
@@ -38,13 +37,6 @@ public class OkHttpClientFactory {
         return client;
     }
 
-    public static OkHttpClient getSimpleClientPinned(CertificatePinner pinner) {
-        return new OkHttpClient.Builder()
-                .connectTimeout(5000, TimeUnit.MILLISECONDS)
-                .readTimeout(25000, TimeUnit.MILLISECONDS)
-                .certificatePinner(pinner)
-                .build();
-    }
 
     public static OkHttpClient getClientPinnedIfAvailable(URL url, Proxy proxy) {
         // don't follow any redirects for keyservers, as discussed in the security audit

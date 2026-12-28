@@ -23,8 +23,6 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
-import java.util.HashSet;
-import java.util.Set;
 
 import org.bouncycastle.openpgp.PGPKeyRing;
 import org.bouncycastle.openpgp.PGPPublicKey;
@@ -103,15 +101,6 @@ public abstract class CanonicalizedKeyRing extends KeyRing {
         return creationDate.after(now) || (expirationDate != null && expirationDate.before(now));
     }
 
-    public Set<Long> getEncryptIds() {
-        HashSet<Long> result = new HashSet<>();
-        for (CanonicalizedPublicKey key : publicKeyIterator()) {
-            if (key.canEncrypt() && key.isValid()) {
-                result.add(key.getKeyId());
-            }
-        }
-        return result;
-    }
 
     public long getEncryptId() throws PgpKeyNotFoundException {
         for (CanonicalizedPublicKey key : publicKeyIterator()) {

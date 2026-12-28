@@ -31,7 +31,6 @@ public class OpenPgpCommandApduFactory {
     // The spec allows 255, but for compatibility with non-compliant tokens we use 254 here
     // See https://github.com/open-keychain/open-keychain/issues/2049
     private static final int MAX_APDU_NC = 254;
-    private static final int MAX_APDU_NC_EXT = 65535;
 
     private static final int MAX_APDU_NE = 256;
     private static final int MAX_APDU_NE_EXT = 65536;
@@ -56,7 +55,6 @@ public class OpenPgpCommandApduFactory {
     private static final int P2_VERIFY_PW3 = 0x83;
 
     private static final int INS_CHANGE_REFERENCE_DATA = 0x24;
-    private static final int P2_CHANGE_REFERENCE_DATA_PW1 = 0x81;
     private static final int P2_CHANGE_REFERENCE_DATA_PW3 = 0x83;
 
     private static final int INS_RESET_RETRY_COUNTER = 0x2C;
@@ -85,7 +83,6 @@ public class OpenPgpCommandApduFactory {
     private static final int P2_PUT_DATA_ODD_KEY = 0xFF;
 
     private static final int INS_GENERATE_ASYMMETRIC_KEY_PAIR = 0x47;
-    private static final int P1_GAKP_GENERATE = 0x80;
     private static final int P1_GAKP_READ_PUBKEY_TEMPLATE = 0x81;
     private static final byte[] CRT_GAKP_SECURE_MESSAGING = Hex.decode("A600");
 
@@ -183,11 +180,6 @@ public class OpenPgpCommandApduFactory {
         return CommandApdu.create(CLA, INS_INTERNAL_AUTHENTICATE, P1_EMPTY, P2_EMPTY, authData, MAX_APDU_NE_EXT);
     }
 
-    @NonNull
-    public CommandApdu createGenerateKeyCommand(int slot) {
-        return CommandApdu.create(CLA, INS_GENERATE_ASYMMETRIC_KEY_PAIR,
-                P1_GAKP_GENERATE, P2_EMPTY, new byte[] { (byte) slot, 0x00 }, MAX_APDU_NE_EXT);
-    }
 
     @NonNull
     CommandApdu createRetrieveSecureMessagingPublicKeyCommand() {

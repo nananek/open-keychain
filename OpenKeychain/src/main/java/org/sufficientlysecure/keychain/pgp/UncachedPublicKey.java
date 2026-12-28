@@ -60,15 +60,6 @@ public class UncachedPublicKey {
         return mPublicKey.getCreationTime();
     }
 
-    /** The revocation signature is NOT checked here, so this may be false! */
-    public boolean isMaybeExpired() {
-        Date creationDate = mPublicKey.getCreationTime();
-        Date expiryDate = mPublicKey.getValidSeconds() > 0
-                ? new Date(creationDate.getTime() + mPublicKey.getValidSeconds() * 1000) : null;
-
-        Date now = new Date();
-        return creationDate.after(now) || (expiryDate != null && expiryDate.before(now));
-    }
 
     public boolean isMasterKey() {
         return mPublicKey.isMasterKey();
@@ -221,9 +212,6 @@ public class UncachedPublicKey {
         return userAttributes;
     }
 
-    public boolean isElGamalEncrypt() {
-        return getAlgorithm() == PGPPublicKey.ELGAMAL_ENCRYPT;
-    }
 
     public boolean isRSA() {
         return getAlgorithm() == PGPPublicKey.RSA_GENERAL
@@ -231,9 +219,6 @@ public class UncachedPublicKey {
                 || getAlgorithm() == PGPPublicKey.RSA_SIGN;
     }
 
-    public boolean isDSA() {
-        return getAlgorithm() == PGPPublicKey.DSA;
-    }
 
     public boolean isEC() {
         return getAlgorithm() == PGPPublicKey.ECDH

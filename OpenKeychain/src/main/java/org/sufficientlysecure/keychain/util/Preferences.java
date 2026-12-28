@@ -87,15 +87,6 @@ public class Preferences {
         return mSharedPreferences;
     }
 
-    public String getLanguage() {
-        return mSharedPreferences.getString(Constants.Pref.LANGUAGE, "");
-    }
-
-    public void setLanguage(String value) {
-        SharedPreferences.Editor editor = mSharedPreferences.edit();
-        editor.putString(Constants.Pref.LANGUAGE, value);
-        editor.commit();
-    }
 
     public boolean getPassphraseCacheSubs() {
         return mSharedPreferences.getBoolean(Pref.PASSPHRASE_CACHE_SUBS, false);
@@ -111,15 +102,6 @@ public class Preferences {
         editor.commit();
     }
 
-    public boolean getCachedConsolidate() {
-        return mSharedPreferences.getBoolean(Pref.CACHED_CONSOLIDATE, false);
-    }
-
-    public void setCachedConsolidate(boolean value) {
-        SharedPreferences.Editor editor = mSharedPreferences.edit();
-        editor.putBoolean(Pref.CACHED_CONSOLIDATE, value);
-        editor.commit();
-    }
 
     public boolean isFirstTime() {
         return mSharedPreferences.getBoolean(Constants.Pref.FIRST_TIME_WIZARD, true);

@@ -19,14 +19,12 @@ package org.sufficientlysecure.keychain.pgp;
 
 
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.Iterator;
 
 import org.bouncycastle.openpgp.PGPKeyRing;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPSecretKey;
 import org.bouncycastle.openpgp.PGPSecretKeyRing;
-import org.bouncycastle.openpgp.PGPSignature;
 import org.bouncycastle.openpgp.jcajce.JcaPGPObjectFactory;
 import org.sufficientlysecure.keychain.util.IterableIterator;
 import timber.log.Timber;
@@ -112,16 +110,5 @@ public class CanonicalizedSecretKeyRing extends CanonicalizedKeyRing {
         });
     }
 
-    public HashMap<String,String> getLocalNotationData() {
-        HashMap<String,String> result = new HashMap<>();
-        Iterator<PGPSignature> it = getRing().getPublicKey().getKeySignatures();
-        while (it.hasNext()) {
-            WrappedSignature sig = new WrappedSignature(it.next());
-            if (sig.isLocal()) {
-                result.putAll(sig.getNotation());
-            }
-        }
-        return result;
-    }
 
 }

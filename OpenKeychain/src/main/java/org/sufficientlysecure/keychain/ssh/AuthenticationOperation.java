@@ -62,8 +62,6 @@ import static java.lang.String.format;
  */
 public class AuthenticationOperation extends BaseOperation<AuthenticationParcel> {
 
-    private static final String TAG = "AuthenticationOperation";
-
     public AuthenticationOperation(Context context, KeyRepository keyRepository) {
         super(context, keyRepository, null);
     }
