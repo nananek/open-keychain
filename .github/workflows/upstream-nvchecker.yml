@@ -43,7 +43,9 @@ jobs:
           from pathlib import Path
 
           known = json.loads(Path(".github/upstream-known.json").read_text())
-          data = json.loads(Path(".github/nvchecker-newver.json").read_text())
+          raw = json.loads(Path(".github/nvchecker-newver.json").read_text())
+          # nvchecker の newver ファイルは {"version": 2, "data": {name: {...}}} 形式
+          data = raw["data"] if isinstance(raw, dict) and "data" in raw else raw
           changes = []
           for name, current in known.items():
               if name not in data:

@@ -1,4 +1,8 @@
 [__config__]
+# nvchecker は oldver と newver の両方が指定されていないと newver を書き出さない。
+# oldver はリポジトリに置かず、CI の毎回の実行で全エントリを newver に載せる
+# (upstream-known.json との突き合わせは次のステップで行う)。
+oldver = "nvchecker-oldver.json"
 newver = "nvchecker-newver.json"
 
 [open-keychain]

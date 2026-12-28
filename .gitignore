@@ -41,3 +41,7 @@ fastlane/Appfile
 
 OpenKeychain/release
 OpenKeychain/google
+
+# nvchecker / upstream-check generated files
+.github/nvchecker-newver.json
+.github/upstream-changes.json
