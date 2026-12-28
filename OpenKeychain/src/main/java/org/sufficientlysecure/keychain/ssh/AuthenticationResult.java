@@ -52,7 +52,7 @@ public class AuthenticationResult extends InputPendingResult {
 
     public AuthenticationResult(Parcel source) {
         super(source);
-        mSignature = source.readInt() != 0 ? source.createByteArray() : null;
+        mSignature = readNullableByteArray(source);
     }
 
     public int describeContents() {
@@ -61,12 +61,7 @@ public class AuthenticationResult extends InputPendingResult {
 
     public void writeToParcel(Parcel dest, int flags) {
         super.writeToParcel(dest, flags);
-        if (mSignature != null) {
-            dest.writeInt(1);
-            dest.writeByteArray(mSignature);
-        } else {
-            dest.writeInt(0);
-        }
+        writeNullableByteArray(dest, mSignature);
     }
 
     public static final Creator<AuthenticationResult> CREATOR = new Creator<AuthenticationResult>() {

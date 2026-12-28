@@ -19,21 +19,16 @@ package org.sufficientlysecure.keychain.keyimport;
 
 
 import java.io.IOException;
-import java.net.Proxy;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
 
 import android.net.Uri;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import org.sufficientlysecure.keychain.network.OkHttpClientFactory;
-import org.sufficientlysecure.keychain.pgp.PgpHelper;
 import org.sufficientlysecure.keychain.pgp.UncachedKeyRing;
 import org.sufficientlysecure.keychain.pgp.UncachedPublicKey;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
@@ -84,15 +79,7 @@ public class FacebookKeyserverClient implements KeyserverClient {
 
         String data = query(fbUsername, proxy);
 
-        if (data == null) {
-            throw new QueryFailedException("data is null");
-        }
-
-        Matcher matcher = PgpHelper.PGP_PUBLIC_KEY.matcher(data);
-        if (matcher.find()) {
-            return matcher.group(1);
-        }
-        throw new QueryFailedException("data is null");
+        return KeyserverHttpHelper.extractArmoredPublicKey(data);
     }
 
     private String query(String fbUsername, ParcelableProxy proxy) throws QueryFailedException {
@@ -110,8 +97,8 @@ public class FacebookKeyserverClient implements KeyserverClient {
                     .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:49.0) Gecko/20100101 Firefox/49.0")
                     .build();
 
-            OkHttpClient client = OkHttpClientFactory.getClientPinnedIfAvailable(url, proxy.getProxy());
-            Response response = client.newCall(request).execute();
+            Response response = KeyserverHttpHelper.executeRequest(
+                    url, request, proxy.getProxy(), false);
 
             // contains body both in case of success or failure
             String responseBody = response.body().string();
@@ -125,10 +112,8 @@ public class FacebookKeyserverClient implements KeyserverClient {
             }
 
         } catch (IOException e) {
-            Timber.e(e, "IOException at Facebook key download");
-            throw new QueryFailedException("Cannot connect to Facebook. "
-                    + "Check your Internet connection!"
-                    + (proxy.getProxy() == Proxy.NO_PROXY ? "" : " Using proxy " + proxy.getProxy()));
+            throw KeyserverHttpHelper.connectionFailed(
+                    "Facebook", proxy.getProxy(), e, "IOException at Facebook key download");
         }
     }
 

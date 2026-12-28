@@ -45,18 +45,13 @@ public class SaveKeyringResult extends OperationResult {
 
     public SaveKeyringResult(Parcel source) {
         super(source);
-        savedMasterKeyId = source.readInt() != 0 ? source.readLong() : null;
+        savedMasterKeyId = readNullableLong(source);
     }
 
     @Override
     public void writeToParcel(Parcel dest, int flags) {
         super.writeToParcel(dest, flags);
-        if (savedMasterKeyId != null) {
-            dest.writeInt(1);
-            dest.writeLong(savedMasterKeyId);
-        } else {
-            dest.writeInt(0);
-        }
+        writeNullableLong(dest, savedMasterKeyId);
     }
 
     public static Creator<SaveKeyringResult> CREATOR = new Creator<SaveKeyringResult>() {

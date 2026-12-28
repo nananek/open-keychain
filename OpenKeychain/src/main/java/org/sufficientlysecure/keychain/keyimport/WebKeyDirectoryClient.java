@@ -19,10 +19,8 @@ package org.sufficientlysecure.keychain.keyimport;
 
 
 import androidx.annotation.Nullable;
-import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import org.sufficientlysecure.keychain.network.OkHttpClientFactory;
 import org.sufficientlysecure.keychain.pgp.UncachedKeyRing;
 import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
 import org.sufficientlysecure.keychain.util.ParcelableProxy;
@@ -105,8 +103,7 @@ public class WebKeyDirectoryClient implements KeyserverClient {
 
             Request request = new Request.Builder().url(url).build();
 
-            OkHttpClient client = OkHttpClientFactory.getClientPinnedIfAvailableWithRedirects(url, proxy);
-            Response response = client.newCall(request).execute();
+            Response response = KeyserverHttpHelper.executeRequest(url, request, proxy, true);
 
             if (response.isSuccessful()) {
                 return response.body().bytes();
@@ -121,10 +118,8 @@ public class WebKeyDirectoryClient implements KeyserverClient {
             Timber.e(e, "Unknown host at Web Key Directory key download");
             return null;
         } catch (IOException e) {
-            Timber.e(e, "IOException at Web Key Directory key download");
-            throw new QueryFailedException("Cannot connect to Web Key Directory. "
-                    + "Check your Internet connection!"
-                    + (proxy == Proxy.NO_PROXY ? "" : " Using proxy " + proxy));
+            throw KeyserverHttpHelper.connectionFailed(
+                    "Web Key Directory", proxy, e, "IOException at Web Key Directory key download");
         }
     }
 

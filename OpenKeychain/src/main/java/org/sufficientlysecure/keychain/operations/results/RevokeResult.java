@@ -18,7 +18,6 @@
 package org.sufficientlysecure.keychain.operations.results;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.os.Parcel;
 import android.os.Parcelable;
 import androidx.annotation.Nullable;
@@ -26,8 +25,6 @@ import androidx.annotation.Nullable;
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
-import org.sufficientlysecure.keychain.ui.LogDisplayActivity;
-import org.sufficientlysecure.keychain.ui.LogDisplayFragment;
 import org.sufficientlysecure.keychain.ui.util.Notify;
 
 public class RevokeResult extends InputPendingResult {
@@ -107,15 +104,7 @@ public class RevokeResult extends InputPendingResult {
             str = activity.getString(R.string.revoke_fail);
         }
 
-        return Notify.create(activity, str, duration, style, new Notify.ActionListener() {
-            @Override
-            public void onAction() {
-                Intent intent = new Intent(
-                        activity, LogDisplayActivity.class);
-                intent.putExtra(LogDisplayFragment.EXTRA_RESULT, RevokeResult.this);
-                activity.startActivity(intent);
-            }
-        }, R.string.snackbar_details);
+        return createNotifyWithDetails(activity, str, duration, style, this);
 
     }
 }
