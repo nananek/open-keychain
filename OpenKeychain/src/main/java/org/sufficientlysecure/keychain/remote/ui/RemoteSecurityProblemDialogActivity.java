@@ -20,18 +20,9 @@ package org.sufficientlysecure.keychain.remote.ui;
 
 import java.io.Serializable;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.Dialog;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.os.Bundle;
-import androidx.annotation.NonNull;
-import androidx.annotation.StringRes;
-import androidx.fragment.app.DialogFragment;
-import androidx.fragment.app.FragmentActivity;
-import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.View.OnClickListener;
@@ -40,56 +31,47 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.StringRes;
+import androidx.fragment.app.DialogFragment;
+
 import org.sufficientlysecure.keychain.R;
 import org.sufficientlysecure.keychain.remote.ui.SecurityProblemPresenter.RemoteSecurityProblemView;
-import org.sufficientlysecure.keychain.ui.dialog.CustomAlertDialogBuilder;
 import org.sufficientlysecure.keychain.ui.util.KeyFormattingUtils;
-import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
 import org.sufficientlysecure.keychain.ui.widget.ToolableViewAnimator;
 
 
-public class RemoteSecurityProblemDialogActivity extends FragmentActivity {
+public class RemoteSecurityProblemDialogActivity extends BaseRemoteActivity<SecurityProblemPresenter> {
     public static final String EXTRA_PACKAGE_NAME = "package_name";
     public static final String EXTRA_SECURITY_PROBLEM = "security_problem";
     public static final String EXTRA_SUPPORT_OVERRIDE = "support_override";
 
 
-    private SecurityProblemPresenter presenter;
-
-
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        this.presenter = new SecurityProblemPresenter(getBaseContext());
-
-        if (savedInstanceState == null) {
-            RemoteRegisterDialogFragment frag = new RemoteRegisterDialogFragment();
-            frag.show(getSupportFragmentManager(), "requestKeyDialog");
-        }
+    protected SecurityProblemPresenter createPresenter() {
+        return new SecurityProblemPresenter(getBaseContext());
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
+    protected DialogFragment createDialogFragment() {
+        return new RemoteRegisterDialogFragment();
+    }
 
-        Intent intent = getIntent();
+    @Override
+    protected void setupPresenterFromIntent(Intent intent) {
         String packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME);
         Serializable keySecurityProblem = intent.getSerializableExtra(EXTRA_SECURITY_PROBLEM);
         boolean supportOverride = intent.getBooleanExtra(EXTRA_SUPPORT_OVERRIDE, false);
 
-        presenter.setupFromIntentData(packageName, keySecurityProblem, supportOverride);
+        getPresenter().setupFromIntentData(packageName, keySecurityProblem, supportOverride);
     }
 
-    public static class RemoteRegisterDialogFragment extends DialogFragment {
+    public static class RemoteRegisterDialogFragment
+            extends BaseRemoteDialogFragment<SecurityProblemPresenter, RemoteSecurityProblemView> {
         public static final int SECONDARY_CHILD_NONE = 0;
         public static final int SECONDARY_CHILD_RECOMMENDATION = 1;
         public static final int SECONDARY_CHILD_OVERRIDE = 2;
         public static final int BUTTON_BAR_REGULAR = 0;
         public static final int BUTTON_BAR_OVERRIDE = 1;
-
-        private SecurityProblemPresenter presenter;
-        private RemoteSecurityProblemView mvpView;
 
         private Button buttonGotIt;
         private Button buttonViewKey;
@@ -98,60 +80,38 @@ public class RemoteSecurityProblemDialogActivity extends FragmentActivity {
         private Button buttonOverrideBack;
         private Button buttonOverrideConfirm;
 
-        @NonNull
         @Override
-        public Dialog onCreateDialog(Bundle savedInstanceState) {
-            final Activity activity = getActivity();
+        protected int getLayoutResource() {
+            return R.layout.remote_security_issue_dialog;
+        }
 
-            ContextThemeWrapper theme = ThemeChanger.getDialogThemeWrapper(activity);
-            CustomAlertDialogBuilder alert = new CustomAlertDialogBuilder(theme);
+        @Override
+        protected SecurityProblemPresenter getActivityPresenter() {
+            return ((RemoteSecurityProblemDialogActivity) requireActivity()).getPresenter();
+        }
 
-            @SuppressLint("InflateParams")
-            View view = LayoutInflater.from(theme).inflate(R.layout.remote_security_issue_dialog, null, false);
-            alert.setView(view);
+        @Override
+        protected void setPresenterView(SecurityProblemPresenter presenter, RemoteSecurityProblemView view) {
+            presenter.setView(view);
+        }
 
+        @Override
+        protected void onPresenterCancel(SecurityProblemPresenter presenter) {
+            presenter.onCancel();
+        }
+
+        @Override
+        protected void onCreateDialogView(View view, LayoutInflater layoutInflater) {
             buttonGotIt = view.findViewById(R.id.button_allow);
             buttonViewKey = view.findViewById(R.id.button_view_key);
             buttonOverride = view.findViewById(R.id.button_override);
             buttonOverrideUndo = view.findViewById(R.id.button_override_undo);
             buttonOverrideBack = view.findViewById(R.id.button_override_back);
             buttonOverrideConfirm = view.findViewById(R.id.button_override_confirm);
-
-            setupListenersForPresenter();
-            mvpView = createMvpView(view);
-
-            return alert.create();
         }
 
         @Override
-        public void onActivityCreated(Bundle savedInstanceState) {
-            super.onActivityCreated(savedInstanceState);
-
-            presenter = ((RemoteSecurityProblemDialogActivity) getActivity()).presenter;
-            presenter.setView(mvpView);
-        }
-
-        @Override
-        public void onCancel(DialogInterface dialog) {
-            super.onCancel(dialog);
-
-            if (presenter != null) {
-                presenter.onCancel();
-            }
-        }
-
-        @Override
-        public void onDismiss(DialogInterface dialog) {
-            super.onDismiss(dialog);
-
-            if (presenter != null) {
-                presenter.setView(null);
-                presenter = null;
-            }
-        }
-
-        @NonNull
-        private RemoteSecurityProblemView createMvpView(View view) {
+        protected RemoteSecurityProblemView createMvpView(View view, LayoutInflater layoutInflater) {
             final LinearLayout insecureWarningLayout = view.findViewById(R.id.insecure_warning_layout);
             final ImageView iconClientApp = view.findViewById(R.id.icon_client_app);
             final TextView explanationText = insecureWarningLayout.findViewById(R.id.dialog_insecure_text);
@@ -169,24 +129,12 @@ public class RemoteSecurityProblemDialogActivity extends FragmentActivity {
 
                 @Override
                 public void finishAsCancelled() {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    activity.setResult(RESULT_CANCELED);
-                    activity.finish();
+                    finishActivityAsCancelled();
                 }
 
                 @Override
                 public void finishAsSuppressed() {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    activity.setResult(RESULT_OK);
-                    activity.finish();
+                    finishActivityWithOkResult();
                 }
 
                 @Override
@@ -321,7 +269,8 @@ public class RemoteSecurityProblemDialogActivity extends FragmentActivity {
             };
         }
 
-        private void setupListenersForPresenter() {
+        @Override
+        protected void setupListenersForPresenter() {
             buttonGotIt.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View view) {

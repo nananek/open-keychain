@@ -20,32 +20,26 @@ package org.sufficientlysecure.keychain.remote.ui.dialog;
 
 import java.util.List;
 
-import android.annotation.SuppressLint;
-import android.app.Activity;
-import android.app.Dialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Drawable.ConstantState;
 import android.os.Bundle;
-import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
 
-import androidx.annotation.NonNull;
 import androidx.core.content.res.ResourcesCompat;
 import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.DialogFragment;
-import androidx.fragment.app.FragmentActivity;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProviders;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
 import com.mikepenz.materialdrawer.util.KeyboardUtil;
 import org.openintents.ssh.authentication.SshAuthenticationApi;
 import org.sufficientlysecure.keychain.R;
@@ -53,47 +47,49 @@ import org.sufficientlysecure.keychain.daos.ApiAppDao;
 import org.sufficientlysecure.keychain.daos.KeyRepository;
 import org.sufficientlysecure.keychain.livedata.GenericLiveData;
 import org.sufficientlysecure.keychain.model.UnifiedKeyInfo;
+import org.sufficientlysecure.keychain.remote.ui.BaseRemoteActivity;
+import org.sufficientlysecure.keychain.remote.ui.BaseRemoteDialogFragment;
 import org.sufficientlysecure.keychain.remote.ui.RemoteSecurityTokenOperationActivity;
 import org.sufficientlysecure.keychain.remote.ui.dialog.RemoteSelectAuthenticationKeyPresenter.RemoteSelectAuthenticationKeyView;
-import org.sufficientlysecure.keychain.ui.dialog.CustomAlertDialogBuilder;
-import org.sufficientlysecure.keychain.ui.util.ThemeChanger;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.DividerItemDecoration;
 import org.sufficientlysecure.keychain.ui.util.recyclerview.RecyclerItemClickListener;
 
 
-public class RemoteSelectAuthenticationKeyActivity extends FragmentActivity {
+public class RemoteSelectAuthenticationKeyActivity extends BaseRemoteActivity<RemoteSelectAuthenticationKeyPresenter> {
     public static final String EXTRA_PACKAGE_NAME = "package_name";
 
 
-    private RemoteSelectAuthenticationKeyPresenter presenter;
     private String packageName;
 
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        presenter = new RemoteSelectAuthenticationKeyPresenter(getBaseContext(), this);
-
-        KeyboardUtil.hideKeyboard(this);
-
-        if (savedInstanceState == null) {
-            RemoteSelectAuthenticationKeyDialogFragment frag = new RemoteSelectAuthenticationKeyDialogFragment();
-            frag.show(getSupportFragmentManager(), "selectAuthenticationKeyDialog");
-        }
+    protected RemoteSelectAuthenticationKeyPresenter createPresenter() {
+        return new RemoteSelectAuthenticationKeyPresenter(getBaseContext(), this);
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
+    protected DialogFragment createDialogFragment() {
+        return new RemoteSelectAuthenticationKeyDialogFragment();
+    }
 
-        Intent intent = getIntent();
+    @Override
+    protected String getDialogFragmentTag() {
+        return "selectAuthenticationKeyDialog";
+    }
+
+    @Override
+    protected void onCreateBeforeDialog(Bundle savedInstanceState) {
+        KeyboardUtil.hideKeyboard(this);
+    }
+
+    @Override
+    protected void setupPresenterFromIntent(Intent intent) {
         packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME);
 
         SelectAuthKeyViewModel viewModel = ViewModelProviders.of(this).get(SelectAuthKeyViewModel.class);
         viewModel.setPackageName(packageName);
 
-        presenter.setupFromViewModel(viewModel);
+        getPresenter().setupFromViewModel(viewModel);
     }
 
     public static class SelectAuthKeyViewModel extends ViewModel {
@@ -133,70 +129,46 @@ public class RemoteSelectAuthenticationKeyActivity extends FragmentActivity {
         finish();
     }
 
-    public static class RemoteSelectAuthenticationKeyDialogFragment extends DialogFragment {
-        private RemoteSelectAuthenticationKeyPresenter presenter;
-        private RemoteSelectAuthenticationKeyView mvpView;
-
+    public static class RemoteSelectAuthenticationKeyDialogFragment
+            extends BaseRemoteDialogFragment<RemoteSelectAuthenticationKeyPresenter, RemoteSelectAuthenticationKeyView> {
         private Button buttonSelect;
         private Button buttonCancel;
         private RecyclerView keyChoiceList;
 
-        @NonNull
         @Override
-        public Dialog onCreateDialog(Bundle savedInstanceState) {
-            Activity activity = requireActivity();
+        protected int getLayoutResource() {
+            return R.layout.api_remote_select_authentication_key;
+        }
 
-            ContextThemeWrapper theme = ThemeChanger.getDialogThemeWrapper(activity);
-            CustomAlertDialogBuilder alert = new CustomAlertDialogBuilder(theme);
+        @Override
+        protected RemoteSelectAuthenticationKeyPresenter getActivityPresenter() {
+            return ((RemoteSelectAuthenticationKeyActivity) requireActivity()).getPresenter();
+        }
 
-            LayoutInflater layoutInflater = LayoutInflater.from(theme);
-            @SuppressLint("InflateParams")
-            View view = layoutInflater.inflate(R.layout.api_remote_select_authentication_key, null, false);
-            alert.setView(view);
+        @Override
+        protected void setPresenterView(
+                RemoteSelectAuthenticationKeyPresenter presenter, RemoteSelectAuthenticationKeyView view) {
+            presenter.setView(view);
+        }
 
+        @Override
+        protected void onPresenterCancel(RemoteSelectAuthenticationKeyPresenter presenter) {
+            presenter.onCancel();
+        }
+
+        @Override
+        protected void onCreateDialogView(View view, LayoutInflater layoutInflater) {
             buttonSelect = view.findViewById(R.id.button_select);
             buttonCancel = view.findViewById(R.id.button_cancel);
 
             keyChoiceList = view.findViewById(R.id.authentication_key_list);
-            keyChoiceList.setLayoutManager(new LinearLayoutManager(activity));
+            keyChoiceList.setLayoutManager(new LinearLayoutManager(requireActivity()));
             keyChoiceList.addItemDecoration(
-                    new DividerItemDecoration(activity, DividerItemDecoration.VERTICAL_LIST, true));
-
-            setupListenersForPresenter();
-            mvpView = createMvpView(view, layoutInflater);
-
-            return alert.create();
+                    new DividerItemDecoration(requireActivity(), DividerItemDecoration.VERTICAL_LIST, true));
         }
 
         @Override
-        public void onActivityCreated(Bundle savedInstanceState) {
-            super.onActivityCreated(savedInstanceState);
-
-            presenter = ((RemoteSelectAuthenticationKeyActivity) requireActivity()).presenter;
-            presenter.setView(mvpView);
-        }
-
-        @Override
-        public void onCancel(DialogInterface dialog) {
-            super.onCancel(dialog);
-
-            if (presenter != null) {
-                presenter.onCancel();
-            }
-        }
-
-        @Override
-        public void onDismiss(DialogInterface dialog) {
-            super.onDismiss(dialog);
-
-            if (presenter != null) {
-                presenter.setView(null);
-                presenter = null;
-            }
-        }
-
-        @NonNull
-        private RemoteSelectAuthenticationKeyView createMvpView(View view, LayoutInflater layoutInflater) {
+        protected RemoteSelectAuthenticationKeyView createMvpView(View view, LayoutInflater layoutInflater) {
             final ImageView iconClientApp = view.findViewById(R.id.icon_client_app);
             final DialogKeyChoiceAdapter keyChoiceAdapter = new DialogKeyChoiceAdapter(requireContext(), layoutInflater);
             keyChoiceList.setAdapter(keyChoiceAdapter);
@@ -204,23 +176,18 @@ public class RemoteSelectAuthenticationKeyActivity extends FragmentActivity {
             return new RemoteSelectAuthenticationKeyView() {
                 @Override
                 public void finish(long masterKeyId) {
-                    FragmentActivity activity = getActivity();
+                    RemoteSelectAuthenticationKeyActivity activity =
+                            (RemoteSelectAuthenticationKeyActivity) getActivity();
                     if (activity == null) {
                         return;
                     }
 
-                    ((RemoteSelectAuthenticationKeyActivity)activity).onKeySelected(masterKeyId);
+                    activity.onKeySelected(masterKeyId);
                 }
 
                 @Override
                 public void finishAsCancelled() {
-                    FragmentActivity activity = getActivity();
-                    if (activity == null) {
-                        return;
-                    }
-
-                    activity.setResult(RESULT_CANCELED);
-                    activity.finish();
+                    finishActivityAsCancelled();
                 }
 
                 @Override
@@ -253,7 +220,8 @@ public class RemoteSelectAuthenticationKeyActivity extends FragmentActivity {
             };
         }
 
-        private void setupListenersForPresenter() {
+        @Override
+        protected void setupListenersForPresenter() {
             buttonSelect.setOnClickListener(view -> presenter.onClickSelect());
             buttonCancel.setOnClickListener(view -> presenter.onClickCancel());
             keyChoiceList.addOnItemTouchListener(new RecyclerItemClickListener(getContext(),
