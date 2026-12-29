@@ -72,6 +72,35 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- Package visibility (Android 11+). Without these, queryIntentActivities and
+         getPackageInfo cannot see the apps concerned: the OpenPGP API app list loses their
+         name, icon and signing certificate, and the resolves in IdentityDao, FileHelper
+         and DecryptListFragment silently find nothing. -->
+    <queries>
+        <!-- known OpenPGP API clients; ApiPermissionHelper reads their signing certificate -->
+        <package android:name="com.fsck.k9" />
+        <package android:name="dev.msfjarvis.aps" />
+        <package android:name="eu.siacs.conversations" />
+        <!-- Orbot (OrbotHelper.isOrbotInstalled) and the Fidesmo app (BaseSecurityTokenActivity) -->
+        <package android:name="org.torproject.android" />
+        <package android:name="com.fidesmo.sec.android" />
+        <!-- IdentityDao: autocrypt peer activity of the mail client -->
+        <intent>
+            <action android:name="org.autocrypt.PEER_ACTION" />
+        </intent>
+        <!-- FileHelper: whether a document picker exists at all -->
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <!-- DecryptListFragment: an icon for the content:// handler of a decrypted file -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
     <!-- android:allowBackup="false": Don't allow backup over adb backup or other apps! -->
     <application
         android:name=".KeychainApplication"
