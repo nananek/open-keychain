@@ -359,6 +359,29 @@ public class SshAuthenticationServiceTest {
     }
 
     @Test
+    public void signingResponseIncludesSigningAuthSubKeyIdAndTokenSerial() {
+        long signingAuthSubKeyId = 0x1234567890ABCDEFL;
+        byte[] sshSignature = new byte[] { 1, 2, 3 };
+
+        Intent result = SshAuthenticationService.createSigningResponseIntent(
+                sshSignature, signingAuthSubKeyId, "36870798");
+
+        assertArrayEquals(sshSignature, result.getByteArrayExtra(SshAuthenticationApi.EXTRA_SIGNATURE));
+        assertEquals(String.valueOf(signingAuthSubKeyId),
+                result.getStringExtra(SshAuthenticationApi.EXTRA_SIGNING_KEY_ID));
+        assertEquals("36870798", result.getStringExtra(SshAuthenticationApi.EXTRA_TOKEN_SERIAL));
+    }
+
+    @Test
+    public void signingResponseOmitsTokenSerialWhenUnknown() {
+        Intent result = SshAuthenticationService.createSigningResponseIntent(
+                new byte[] { 1 }, 0x1234L, null);
+
+        assertEquals("4660", result.getStringExtra(SshAuthenticationApi.EXTRA_SIGNING_KEY_ID));
+        assertNull(result.getStringExtra(SshAuthenticationApi.EXTRA_TOKEN_SERIAL));
+    }
+
+    @Test
     public void getAuthKeysExcludesUnusableAuthSubkeys() throws Exception {
         long masterKeyId = 0x1111111111111111L;
         long usableKeyId = 0x1000000000000001L;

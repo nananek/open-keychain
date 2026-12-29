@@ -39,6 +39,7 @@ import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKey.SecretKeyType;
 import org.sufficientlysecure.keychain.pgp.CanonicalizedSecretKeyRing;
 import org.sufficientlysecure.keychain.pgp.UncachedKeyRing;
 import org.sufficientlysecure.keychain.securitytoken.SecurityTokenConnection;
+import org.sufficientlysecure.keychain.securitytoken.TokenKeyStore;
 import org.sufficientlysecure.keychain.securitytoken.virtual.VirtualCardTestKeys;
 import org.sufficientlysecure.keychain.securitytoken.virtual.VirtualOpenPgpCard;
 import org.sufficientlysecure.keychain.service.PromoteKeyringParcel;
@@ -189,6 +190,31 @@ public class SshAuthenticationServiceAuthKeysTest {
         Intent result = execute(getAuthKeysRequest(String.valueOf(keys.masterKeyId)));
 
         assertErrorCode(SshAuthenticationApiError.NO_AUTH_KEY, result);
+    }
+
+    @Test
+    public void getAuthKeysIncludesLearnedTokenSerialsAndEmptyForUnknown() throws Exception {
+        saveSecretRing(keys.secretRing);
+        TokenKeyStore tokenKeyStore = new TokenKeyStore(context);
+        tokenKeyStore.clear();
+        String learnedSerial = "36870798";
+        tokenKeyStore.recordMapping(learnedSerial, keys.authEdDsaKeyId);
+
+        Intent result = execute(getAuthKeysRequest(String.valueOf(keys.masterKeyId)));
+
+        assertEquals(SshAuthenticationApi.RESULT_CODE_SUCCESS,
+                result.getIntExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, -1));
+        String[] keyIds = result.getStringArrayExtra(SshAuthenticationApi.EXTRA_KEY_IDS);
+        String[] tokenSerials =
+                result.getStringArrayExtra(SshAuthenticationApi.EXTRA_KEY_TOKEN_SERIALS);
+        assertNotNull(keyIds);
+        assertNotNull(tokenSerials);
+        assertEquals(keyIds.length, tokenSerials.length);
+        for (int i = 0; i < keyIds.length; i++) {
+            String expected = keyIds[i].equals(String.valueOf(keys.authEdDsaKeyId)) ? learnedSerial : "";
+            assertEquals(expected, tokenSerials[i]);
+        }
+        tokenKeyStore.clear();
     }
 
     @Test

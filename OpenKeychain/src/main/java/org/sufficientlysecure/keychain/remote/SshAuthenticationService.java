@@ -56,6 +56,7 @@ import org.sufficientlysecure.keychain.pgp.exception.PgpGeneralException;
 import org.sufficientlysecure.keychain.pgp.exception.PgpKeyNotFoundException;
 import org.sufficientlysecure.keychain.remote.ApiPermissionHelper.PermissionResult;
 import org.sufficientlysecure.keychain.remote.ApiRequirementsChecker.Result;
+import org.sufficientlysecure.keychain.securitytoken.TokenKeyStore;
 import org.sufficientlysecure.keychain.service.input.CryptoInputParcel;
 import org.sufficientlysecure.keychain.service.input.RequiredInputParcel;
 import org.sufficientlysecure.keychain.ssh.AuthenticationData;
@@ -70,6 +71,7 @@ public class SshAuthenticationService extends Service {
     private ApiPermissionHelper mApiPermissionHelper;
     private KeyRepository mKeyRepository;
     private ApiPendingIntentFactory mApiPendingIntentFactory;
+    private TokenKeyStore mTokenKeyStore;
 
     private static final List<Integer> SUPPORTED_VERSIONS = Collections.unmodifiableList(Collections.singletonList(1));
     private static final int INVALID_API_VERSION = -1;
@@ -83,6 +85,7 @@ public class SshAuthenticationService extends Service {
         mKeyRepository = KeyRepository.create(this);
 
         mApiPendingIntentFactory = new ApiPendingIntentFactory(getBaseContext());
+        mTokenKeyStore = new TokenKeyStore(this);
     }
 
     private final ISshAuthenticationService.Stub mSSHAgent = new ISshAuthenticationService.Stub() {
@@ -204,12 +207,14 @@ public class SshAuthenticationService extends Service {
         } else if (authResult.success()) {
             byte[] rawSignature = authResult.getSignature();
             byte[] sshSignature;
+            long signingAuthSubKeyId = authSubKeyId;
+            String tokenSerial = null;
             try {
-                long signingAuthSubKeyId = authSubKeyId;
                 Long tokenSubKeyId = inputParcel.getSecurityTokenSubkeyId();
                 if (tokenSubKeyId != null) {
                     signingAuthSubKeyId = tokenSubKeyId;
                 }
+                tokenSerial = getTokenSerial(signingAuthSubKeyId);
                 CanonicalizedPublicKey signingKey = getPublicKey(masterKeyId, signingAuthSubKeyId);
                 int authSubKeyAlgorithm = signingKey.getAlgorithm();
                 String authSubKeyCurveOid = authSubKeyAlgorithm == PublicKeyAlgorithmTags.ECDSA
@@ -238,10 +243,31 @@ public class SshAuthenticationService extends Service {
                 return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
                         "Signing key not found", e);
             }
-            return new SigningResponse(sshSignature).toIntent();
+            return createSigningResponseIntent(sshSignature, signingAuthSubKeyId, tokenSerial);
         } else {
             LogEntryParcel errorMsg = authResult.getLog().getLast();
             return createErrorResult(SshAuthenticationApiError.INTERNAL_ERROR, getString(errorMsg.mType.getMsgId()));
+        }
+    }
+
+    static Intent createSigningResponseIntent(byte[] sshSignature, long signingAuthSubKeyId,
+            @Nullable String tokenSerial) {
+        Intent result = new SigningResponse(sshSignature).toIntent();
+        result.putExtra(SshAuthenticationApi.EXTRA_SIGNING_KEY_ID,
+                String.valueOf(signingAuthSubKeyId));
+        if (tokenSerial != null && !tokenSerial.isEmpty()) {
+            result.putExtra(SshAuthenticationApi.EXTRA_TOKEN_SERIAL, tokenSerial);
+        }
+        return result;
+    }
+
+    @Nullable
+    private String getTokenSerial(long subKeyId) {
+        try {
+            return mTokenKeyStore.getSerialForSubKeyId(subKeyId);
+        } catch (RuntimeException e) {
+            Timber.w(e, "Failed to read token serial");
+            return null;
         }
     }
 
@@ -386,11 +412,14 @@ public class SshAuthenticationService extends Service {
 
         String[] keyIds = new String[authSubKeyIds.size()];
         String[] keyDescriptions = new String[authSubKeyIds.size()];
+        String[] keyTokenSerials = new String[authSubKeyIds.size()];
         try {
             for (int i = 0; i < authSubKeyIds.size(); i++) {
                 long authSubKeyId = authSubKeyIds.get(i);
                 keyIds[i] = String.valueOf(authSubKeyId);
                 keyDescriptions[i] = getDescription(keyReference, authSubKeyId);
+                String serial = getTokenSerial(authSubKeyId);
+                keyTokenSerials[i] = serial != null ? serial : "";
             }
         } catch (NotFoundException e) {
             return createExceptionErrorResult(SshAuthenticationApiError.NO_SUCH_KEY,
@@ -401,6 +430,7 @@ public class SshAuthenticationService extends Service {
         result.putExtra(SshAuthenticationApi.EXTRA_RESULT_CODE, SshAuthenticationApi.RESULT_CODE_SUCCESS);
         result.putExtra(SshAuthenticationApi.EXTRA_KEY_IDS, keyIds);
         result.putExtra(SshAuthenticationApi.EXTRA_KEY_DESCRIPTIONS, keyDescriptions);
+        result.putExtra(SshAuthenticationApi.EXTRA_KEY_TOKEN_SERIALS, keyTokenSerials);
         return result;
     }
 
