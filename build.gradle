@@ -24,6 +24,17 @@ allprojects {
     }
 }
 
+// Source files across this project and the vendored Bouncy Castle carry non-ASCII
+// characters, so the encoding javac reads them with has to be stated explicitly.
+// Left unset, javac uses the platform default, which is UTF-8 only from JDK 18 on
+// (JEP 400); on JDK 17 with a POSIX locale it is US-ASCII and the build fails on
+// every one of those files.
+allprojects {
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+}
+
 // SDK Version and Build Tools used by all subprojects
 // See http://tools.android.com/tech-docs/new-build-system/tips#TOC-Controlling-Android-properties-of-all-your-modules-from-the-main-project.
 ext {
