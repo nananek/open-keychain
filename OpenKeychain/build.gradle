@@ -223,6 +223,8 @@ android {
         exclude 'META-INF/NOTICE'
         exclude 'META-INF/LICENSE.md'
         exclude 'META-INF/NOTICE.md'
+        // bcprov and bcutil both ship this in their multi-release section
+        exclude 'META-INF/versions/9/OSGI-INF/MANIFEST.MF'
         exclude '.readme'
     }
 }
