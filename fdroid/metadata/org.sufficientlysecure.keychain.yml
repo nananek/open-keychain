@@ -18,5 +18,5 @@ RepoType: git
 Repo: https://github.com/nananek/open-keychain
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 6.0.4-nananek6
-CurrentVersionCode: 60406
+CurrentVersion: 6.0.4-nananek7
+CurrentVersionCode: 60407
