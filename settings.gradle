@@ -1,6 +1,9 @@
 include ':OpenKeychain'
 include ':nfcsweetspot'
-include ':extern:bouncycastle:pg'
+// only the OpenPGP module of the patched Bouncy Castle fork, built standalone; including it
+// as ':extern:bouncycastle:pg' would also evaluate the fork's root build.gradle
+include ':bcpg'
+project(':bcpg').projectDir = new File('extern/bouncycastle/pg')
 include ':extern:MaterialChipsInput'
 include ':extern:ChipsLayoutManager'
 include ':extern:HtmlTextView'
